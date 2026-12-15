@@ -8,88 +8,127 @@
 <link rel="stylesheet" href="/vendor/leaflet.css">
 <script src="/vendor/leaflet.js"></script>
 <style>
-  :root { --bg:#f7f9fb; --ink:#14202e; --soft:#5d6b7c; --line:#d8e0e8; --field:#fff; --mark:#c4197a; --ok:#1f8a5b; }
+  :root { --ink:#101828; --soft:#667085; --glass:rgba(255,255,255,.78); --fill:rgba(16,24,40,.055); --fill2:rgba(16,24,40,.1);
+          --line:rgba(16,24,40,.09); --pill:#fff; --mark:#d11f7f; --ok:#12a150; --shadow:0 12px 40px rgba(16,24,40,.16),0 2px 8px rgba(16,24,40,.08); }
   @media (prefers-color-scheme: dark) {
-    :root { --bg:#111b29; --ink:#e8eef5; --soft:#93a3b8; --line:#26354a; --field:#182537; --mark:#ff4fa8; --ok:#4cc38a; }
-    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7); }
-    .leaflet-container { background:#111b29; }
+    :root { --ink:#f2f4f7; --soft:#98a2b3; --glass:rgba(20,25,34,.76); --fill:rgba(255,255,255,.07); --fill2:rgba(255,255,255,.13);
+            --line:rgba(255,255,255,.1); --pill:rgba(255,255,255,.15); --mark:#ff4fa8; --ok:#47cd89; --shadow:0 16px 50px rgba(0,0,0,.5); }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.6); }
+    .leaflet-container { background:#111722; }
   }
   * { box-sizing:border-box; }
   [hidden] { display:none !important; }
-  body { margin:0; display:flex; height:100vh; overflow:hidden; background:var(--bg); color:var(--ink);
-         font:14px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; }
-  aside { width:312px; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--line); }
-  .scroll { flex:1; overflow:auto; padding:18px 20px; }
-  footer { padding:14px 20px 18px; border-top:1px solid var(--line); }
-  header { display:flex; justify-content:space-between; align-items:baseline; }
-  h1 { margin:0; font-size:19px; font-weight:650; letter-spacing:-.01em; }
-  #phoneState { font-size:12px; color:var(--soft); }
-  #phoneState::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%;
-                        margin-right:6px; background:var(--soft); }
-  #phoneState.on::before { background:var(--ok); }
-  /* The position readout is the one large element, like a GPS unit */
-  #readout { margin:12px 0 16px; font-size:34px; font-weight:250; line-height:1.15; letter-spacing:-.02em;
-             font-variant-numeric:tabular-nums; }
-  #readout small { font-size:15px; margin-left:4px; color:var(--mark); }
+  body { margin:0; height:100vh; overflow:hidden; color:var(--ink); font:13px/1.45 -apple-system, BlinkMacSystemFont, sans-serif;
+         -webkit-font-smoothing:antialiased; }
+  #map { position:fixed; inset:0; }
+  .glass { position:fixed; z-index:1000; background:var(--glass); border:1px solid var(--line); box-shadow:var(--shadow);
+           -webkit-backdrop-filter:blur(28px) saturate(1.6); backdrop-filter:blur(28px) saturate(1.6); animation:rise .45s cubic-bezier(.2,.7,.2,1) both; }
+  @keyframes rise { from { opacity:0; transform:translateY(8px); } }
+  @keyframes fade { from { opacity:0; } }
+  aside { top:16px; left:16px; bottom:16px; width:308px; display:flex; flex-direction:column; border-radius:20px; }
+  .scroll { flex:1; overflow:auto; padding:18px 18px 8px; }
+  footer { padding:12px 18px 16px; border-top:1px solid var(--line); }
+  header { display:flex; justify-content:space-between; align-items:center; }
+  h1 { margin:0; font-size:15px; font-weight:650; letter-spacing:-.01em; }
+  #phoneState { font-size:11px; color:var(--soft); padding:4px 9px; border-radius:99px; background:var(--fill); }
+  #phoneState::before { content:""; display:inline-block; width:6px; height:6px; border-radius:50%; margin-right:6px; vertical-align:1px; background:var(--soft); }
+  #phoneState.on::before { background:var(--ok); box-shadow:0 0 0 3px color-mix(in srgb, var(--ok) 22%, transparent); }
+  #device { display:flex; gap:12px; align-items:center; margin:14px 0 0; padding:10px; border-radius:14px; background:var(--fill); }
+  #thumb { flex:none; width:46px; height:98px; padding:0; overflow:hidden; border:2px solid #0b0d12; border-radius:10px; background:var(--fill2); }
+  #thumb img { display:block; width:100%; height:100%; object-fit:cover; animation:fade .5s both; }
+  #thumb img:not([src]) { visibility:hidden; }
+  #device dl { margin:0; min-width:0; }
+  #device dt { font-size:14px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #device dd { margin:1px 0 0; font-size:11px; color:var(--soft); }
+  #readout { margin:18px 0 16px; font-size:32px; font-weight:200; line-height:1.16; letter-spacing:-.025em; font-variant-numeric:tabular-nums; }
+  #readout small { font-size:12px; font-weight:600; margin-left:5px; color:var(--mark); }
   input, button { font:inherit; color:inherit; }
-  input { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); }
-  button { padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--field); cursor:pointer; }
-  button:hover { border-color:var(--soft); }
-  button:disabled { opacity:.45; cursor:default; }
-  :focus-visible { outline:2px solid var(--mark); outline-offset:2px; }
-  .primary { width:100%; background:var(--mark); border-color:var(--mark); color:#fff; font-weight:600; padding:11px; }
-  .row { display:flex; gap:8px; margin:8px 0; }
+  input { width:100%; padding:9px 12px; border:1px solid transparent; border-radius:10px; background:var(--fill); transition:background .18s, border-color .18s; }
+  input:focus { outline:none; border-color:var(--mark); }
+  button { padding:8px 12px; border:0; border-radius:10px; background:var(--fill); cursor:pointer; transition:background .18s, opacity .18s, transform .12s; }
+  button:hover { background:var(--fill2); }
+  button:active { transform:scale(.975); }
+  button:disabled { opacity:.4; cursor:default; transform:none; }
+  button:focus-visible { outline:2px solid var(--mark); outline-offset:2px; }
+  .primary { width:100%; padding:11px; background:var(--mark); color:#fff; font-weight:600; }
+  .primary:hover { background:var(--mark); filter:brightness(1.08); }
+  .row { display:flex; gap:6px; margin:8px 0; }
   .row > * { flex:1; min-width:0; }
-  .tabs { display:flex; margin:16px 0 12px; border-bottom:1px solid var(--line); }
-  .tabs button { flex:1; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--soft); }
-  .tabs button[aria-selected=true] { color:var(--ink); border-bottom-color:var(--mark); font-weight:600; }
-  label { font-size:12px; color:var(--soft); }
-  label input[type=number] { margin-top:3px; color:var(--ink); font-size:14px; }
-  .check { display:flex; gap:7px; align-items:center; margin:4px 0 12px; font-size:14px; color:var(--ink); }
+  .tabs { position:relative; display:flex; margin:14px 0; padding:3px; border-radius:12px; background:var(--fill); }
+  .tabs::before { content:""; position:absolute; top:3px; bottom:3px; left:3px; width:calc(50% - 3px); border-radius:9px; background:var(--pill);
+                  box-shadow:0 1px 4px rgba(0,0,0,.18); transition:transform .28s cubic-bezier(.3,.7,.2,1); }
+  .tabs:has(#tabRoute[aria-selected=true])::before { transform:translateX(100%); }
+  .tabs button { position:relative; flex:1; padding:6px; background:none; color:var(--soft); transition:color .2s; }
+  .tabs button[aria-selected=true] { color:var(--ink); font-weight:600; }
+  section { animation:fade .3s both; }
+  label { font-size:11px; color:var(--soft); }
+  label input[type=number] { margin-top:4px; color:var(--ink); font-size:13px; }
+  .check { display:flex; gap:8px; align-items:center; margin:8px 0 12px; font-size:13px; color:var(--ink); }
   .check input { width:auto; accent-color:var(--mark); }
-  .link { border:0; background:none; padding:2px 0; color:var(--soft); text-decoration:underline; text-underline-offset:3px; }
-  h2 { margin:24px 0 6px; font-size:14px; font-weight:600; }
+  .options { display:flex; justify-content:space-between; align-items:center; margin:8px 0; }
+  .options .check { margin:0; }
+  .laps { display:flex; align-items:center; gap:8px; }
+  .laps input[type=number] { width:58px; margin:0; padding:6px 8px; }
+  .link { background:none; padding:2px 0; color:var(--soft); font-size:12px; }
+  .link:hover { background:none; color:var(--ink); }
+  h2 { margin:22px 0 4px; font-size:12px; font-weight:600; color:var(--soft); }
   ul { list-style:none; margin:0; padding:0; }
-  li { display:flex; border-bottom:1px solid var(--line); }
-  li button { border:0; background:none; border-radius:0; }
-  li button:first-child { flex:1; text-align:left; padding-left:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  .empty { font-size:13px; color:var(--soft); }
-  #bar { height:4px; margin:10px 0; border-radius:2px; background:var(--line); overflow:hidden; }
-  #bar i { display:block; height:100%; background:var(--mark); }
-  #msg { min-height:20px; margin:0 0 10px; white-space:pre-wrap; word-break:break-word; max-height:120px; overflow:auto; }
-  .speed { font-size:22px; font-weight:300; font-variant-numeric:tabular-nums; }
-  .speed small { font-size:13px; color:var(--soft); margin-left:8px; }
-  input[type=range] { padding:0; border:0; background:none; accent-color:var(--mark); }
-  #presets { gap:4px; margin-top:4px; }
-  #presets button { padding:5px 0; font-size:13px; }
-  #stats { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; margin:0 0 10px;
-           font-size:13px; font-variant-numeric:tabular-nums; }
-  #stats dt { color:var(--soft); }
-  #stats dd { margin:0; text-align:right; }
-  #reconnect { font-size:12px; }
-  #about, #update { font-size:12px; color:var(--soft); }
-  #ready { margin:6px 0; font-size:13px; color:var(--mark); }
-  #folder { font-size:12px; color:var(--soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-  main { flex:1; min-width:0; }
-  #map { height:100%; }
-  #screenPanel { width:310px; flex:none; padding:14px; border-left:1px solid var(--line); text-align:center; }
-  #frame { max-width:100%; max-height:calc(100vh - 60px); border-radius:28px; border:6px solid #05080d; }
+  li { display:flex; align-items:center; border-radius:9px; animation:fade .3s both; }
+  li button { background:none; }
+  li:hover { background:var(--fill); }
+  li button:hover { background:none; }
+  li button:first-child { flex:1; text-align:left; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  li button + button { opacity:0; color:var(--soft); }
+  li:hover button + button, li button:focus-visible { opacity:1; }
+  .empty { padding:6px 0; font-size:12px; color:var(--soft); }
+  .speed { font-size:28px; font-weight:200; font-variant-numeric:tabular-nums; }
+  .speed small { font-size:12px; color:var(--soft); margin-left:8px; }
+  input[type=range] { padding:0; background:none; accent-color:var(--mark); }
+  #presets { gap:4px; }
+  #presets button { padding:5px 0; font-size:12px; }
+  #stop { width:100%; }
+  summary { margin-top:10px; font-size:12px; color:var(--soft); cursor:pointer; list-style:none; }
+  summary::-webkit-details-marker { display:none; }
+  details[open] > div { animation:fade .25s both; padding-top:6px; }
+  #folder { font-size:11px; color:var(--soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #about { font-size:12px; color:var(--soft); }
+  #ready { margin:8px 0 0; font-size:12px; color:var(--mark); }
+  /* floating route card and messages sit centred in the open part of the map */
+  .dock { position:fixed; z-index:1000; left:340px; right:16px; bottom:28px; display:flex; flex-direction:column; align-items:center; gap:10px; pointer-events:none; }
+  body.screen .dock { right:322px; }
+  .dock > * { pointer-events:auto; }
+  .dock .glass { position:static; }
+  #msg { max-width:420px; max-height:110px; overflow:auto; padding:9px 16px; border-radius:14px; white-space:pre-wrap; word-break:break-word; transition:opacity .5s, transform .5s; }
+  #msg.gone { opacity:0; transform:translateY(6px); pointer-events:none; }
+  #progress { width:100%; max-width:440px; padding:16px 18px; border-radius:18px; }
+  #bar { height:4px; margin-bottom:12px; border-radius:4px; background:var(--fill2); overflow:hidden; }
+  #bar i { display:block; height:100%; border-radius:4px; background:var(--mark); transition:width 1s linear; }
+  #stats { display:grid; grid-template-columns:repeat(5,1fr); grid-auto-flow:column; grid-template-rows:auto auto; margin:0 0 12px; text-align:center; font-variant-numeric:tabular-nums; }
+  #stats dt { font-size:11px; color:var(--soft); }
+  #stats dd { margin:0; font-size:14px; white-space:nowrap; }
+  #pause { width:100%; }
+  #screenPanel { top:16px; right:16px; width:290px; padding:12px; border-radius:28px; text-align:center; }
+  #frame { display:block; margin:0 auto; max-width:100%; max-height:calc(100vh - 96px); border-radius:22px; animation:fade .4s both; }
   #frame:not([src]) { visibility:hidden; }
-  #fps { font-size:12px; color:var(--soft); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+  #fps { font-size:11px; color:var(--soft); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+  @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
 <body>
-<aside>
+<div id="map"></div>
+<aside class="glass">
   <div class="scroll">
     <header><h1>Waypoint</h1><span id="phoneState">No phone</span></header>
-    <button id="reconnect" class="link">Reconnect phone</button>
-    <div id="readout" aria-live="off"></div>
+    <div id="device">
+      <button id="thumb" aria-label="Refresh screen preview" title="Click to refresh"><img id="peek" alt=""></button>
+      <dl><dt id="dName">No iPhone</dt><dd id="dModel">Plug one in by USB and unlock it.</dd><dd id="dBattery"></dd><dd id="dStorage"></dd></dl>
+    </div>
+    <div id="readout"></div>
     <form id="search"><input id="q" placeholder="Search a place or lat, lon" aria-label="Search"></form>
     <div class="tabs" role="tablist">
       <button id="tabPin" role="tab" aria-selected="true">Teleport</button>
       <button id="tabRoute" role="tab" aria-selected="false">Route</button>
     </div>
-
     <section id="pinUI">
       <button id="set" class="primary">Set location</button>
       <form id="saveForm" class="row">
@@ -99,7 +138,6 @@
       <h2>Saved places</h2>
       <ul id="places"></ul>
     </section>
-
     <section id="routeUI" hidden>
       <div class="speed"><span id="speedText"></span><small id="speedMph"></small></div>
       <input type="range" id="slider" min="0" max="1000" aria-label="Speed">
@@ -107,52 +145,54 @@
         <button data-speed="5">Walk</button><button data-speed="10">Run</button>
         <button data-speed="18">Bike</button><button data-speed="60">Drive</button>
       </div>
-      <div class="row">
-        <label>Laps<input type="number" id="laps" value="1" min="1" max="100"></label>
-      </div>
-      <label class="check"><input type="checkbox" id="roads" checked>Follow roads</label>
+      <div class="options"><label class="check"><input type="checkbox" id="roads" checked>Follow roads</label>
+        <label class="laps">Laps <input type="number" id="laps" value="1" min="1" max="100"></label></div>
       <button id="play" class="primary">Start route</button>
-      <div id="progress" hidden>
-        <div id="bar"><i></i></div>
-        <dl id="stats">
-          <dt>Travelled</dt><dd id="sDone"></dd>
-          <dt>Remaining</dt><dd id="sLeft"></dd>
-          <dt>Time left</dt><dd id="sTime"></dd>
-          <dt>Arrives</dt><dd id="sEta"></dd>
-          <dt>Lap</dt><dd id="sLap"></dd>
-        </dl>
-        <button id="pause" style="width:100%">Pause route</button>
-      </div>
-      <div class="row">
-        <button id="undo">Undo stop</button>
-        <button id="reset">Clear route</button>
-      </div>
+      <div class="row"><button id="undo">Undo stop</button><button id="reset">Clear route</button></div>
       <button id="import" class="link">Import a GPX file</button>
       <input type="file" id="file" accept=".gpx" hidden>
     </section>
   </div>
-
   <footer>
-    <div id="msg" role="status">Click the map to drop a pin.</div>
-    <button id="stop" style="width:100%">Restore real location</button>
-    <div class="row">
-      <button id="shot">Screenshot</button>
-      <button id="live">Live screen</button>
-    </div>
-    <div id="folder"></div>
-    <button id="change" class="link">Change save folder</button>
+    <button id="stop">Restore real location</button>
+    <div class="row"><button id="shot">Screenshot</button><button id="live">Live screen</button></div>
     <div id="ready" hidden></div>
-    <div id="about"><span id="version"></span> <button id="update" class="link">Install update</button></div>
-    <input type="file" id="zip" accept=".zip" hidden>
+    <details>
+      <summary>Settings</summary>
+      <div>
+        <button id="reconnect" class="link">Reconnect phone</button>
+        <div id="folder"></div>
+        <button id="change" class="link">Change save folder</button>
+        <div id="about"><span id="version"></span> &nbsp;<button id="update" class="link">Install update</button></div>
+        <input type="file" id="zip" accept=".zip" hidden>
+      </div>
+    </details>
   </footer>
 </aside>
-<main><div id="map"></div></main>
-<div id="screenPanel" hidden><div id="fps">Connecting...</div><img id="frame" alt="iPhone screen"></div>
+<div class="dock">
+  <div id="msg" class="glass" role="status">Click the map to drop a pin.</div>
+  <div id="progress" class="glass" hidden>
+    <div id="bar"><i></i></div>
+    <dl id="stats">
+      <dt>Travelled</dt><dd id="sDone"></dd><dt>Remaining</dt><dd id="sLeft"></dd><dt>Time left</dt><dd id="sTime"></dd>
+      <dt>Arrives</dt><dd id="sEta"></dd><dt>Lap</dt><dd id="sLap"></dd>
+    </dl>
+    <button id="pause">Pause route</button>
+  </div>
+</div>
+<div id="screenPanel" class="glass" hidden><div id="fps">Connecting...</div><img id="frame" alt="iPhone screen"></div>
 <script>
 const $ = id => document.getElementById(id);
-const say = t => $('msg').textContent = t;
+let fadeTimer;
+function say(t) {  // messages fade out on their own
+  const m = $('msg');
+  m.textContent = t;
+  m.classList.toggle('gone', !t);
+  clearTimeout(fadeTimer);
+  fadeTimer = setTimeout(() => m.classList.add('gone'), t.length > 60 ? 12000 : 5000);
+}
 const map = L.map('map', { zoomControl: false }).setView([40.7128, -74.006], 13);
-L.control.zoom({ position: 'topright' }).addTo(map);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
   { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
 const MARK = '#e0218a';
@@ -339,7 +379,37 @@ function showPlaces(places) {
   if (!places.length) $('places').innerHTML = '<li class="empty">Drop a pin, name it, and save it here.</li>';
 }
 
-let lastError = '', lastState = null;
+let lastError = '', lastState = null, linked = null, infoAt = 0;
+async function peek() {
+  try {
+    const url = URL.createObjectURL(await api('/screen')), old = $('peek').getAttribute('src');
+    $('peek').src = url;
+    if (old) URL.revokeObjectURL(old);
+  } catch (e) { /* the details still show if the screen cannot be read */ }
+}
+async function deviceCard(connected) {
+  const changed = connected !== linked;
+  linked = connected;
+  if (!connected) {
+    if (changed) {
+      $('dName').textContent = 'No iPhone';
+      $('dModel').textContent = 'Plug one in by USB and unlock it.';
+      $('dBattery').textContent = $('dStorage').textContent = '';
+      $('peek').removeAttribute('src');
+    }
+    return;
+  }
+  if (!changed && Date.now() - infoAt < 60000) return;
+  infoAt = Date.now();
+  if (changed) peek();
+  try {
+    const d = await api('/device'), gb = n => Math.round(n / 1e9);
+    $('dName').textContent = d.name || 'iPhone';
+    $('dModel').textContent = [d.model, d.ios && 'iOS ' + d.ios].filter(Boolean).join(', ');
+    $('dBattery').textContent = d.battery == null ? '' : `Battery ${d.battery}%${d.charging ? ', charging' : ''}`;
+    $('dStorage').textContent = d.size ? `${gb(d.free)} GB free of ${gb(d.size)} GB` : '';
+  } catch (e) { $('dName').textContent = 'iPhone'; $('dModel').textContent = 'Details unavailable.'; }
+}
 const km = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
 function duration(s) {
   s = Math.round(s);
@@ -357,6 +427,7 @@ async function refresh() {
   $('ready').hidden = !s.ready;
   if (s.ready) $('ready').textContent = `Version ${s.ready} is ready. Quit and reopen Waypoint.`;
   showPlaces(s.places);
+  deviceCard(s.phone);
   const r = s.route;
   routeActive = !!r;
   $('progress').hidden = !r;
@@ -397,6 +468,7 @@ $('zip').onchange = () => {
     say(r.ok ? `Version ${j.version} installed. Quit and reopen Waypoint.` : j.error);
   });
 };
+$('thumb').onclick = () => { if (linked) peek(); };
 $('change').onclick = () => act('Choose a folder...', async () => { await api('/folder', {}); say('Save folder updated.'); });
 $('shot').onclick = () => act('Taking screenshot...', async () => {
   const r = await api('/screenshot', {});
@@ -405,6 +477,7 @@ $('shot').onclick = () => act('Taking screenshot...', async () => {
 let live = 0, sessions = 0;
 function showLive(on) {
   $('screenPanel').hidden = !on;
+  document.body.classList.toggle('screen', on);
   $('live').textContent = on ? 'Hide screen' : 'Live screen';
   map.invalidateSize();
 }
@@ -430,6 +503,7 @@ $('live').onclick = async () => {
 };
 
 readout(40.7128, -74.006);
+say('Click the map to drop a pin.');
 $('slider').value = 1000 * Math.log(speed) / Math.log(MAX_SPEED);
 showSpeed();
 (async function poll() { await refresh(); setTimeout(poll, 1000); })();

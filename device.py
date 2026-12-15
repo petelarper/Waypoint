@@ -133,6 +133,27 @@ class Route:
                 "pos": self.position()}
 
 
+async def _read_info(udid):
+    """Name, model, iOS version, battery and storage, read over USB or Wi-Fi."""
+    from pymobiledevice3.lockdown import create_using_usbmux
+    phone = await create_using_usbmux(serial=udid)
+    try:
+        async def get(domain=None):
+            try:
+                return await phone.get_value(domain=domain) or {}
+            except Exception:
+                return {}  # show what we can
+        main = await get()
+        battery = await get("com.apple.mobile.battery")
+        disk = await get("com.apple.disk_usage")
+        return {"name": main.get("DeviceName"), "model": phone.display_name or main.get("ProductType"),
+                "ios": main.get("ProductVersion"), "battery": battery.get("BatteryCurrentCapacity"),
+                "charging": bool(battery.get("BatteryIsCharging")),
+                "free": disk.get("TotalDataAvailable"), "size": disk.get("TotalDiskCapacity")}
+    finally:
+        await phone.close()
+
+
 class Device:
     def __init__(self, find):
         self.location = Link(_location_service, find)
@@ -209,6 +230,9 @@ class Device:
 
     def grab(self):
         return self._run(self.screen.call("get_screenshot"))
+
+    def info(self, udid):
+        return self._run(asyncio.wait_for(_read_info(udid), 15))
 
     def status(self):
         route = self.route

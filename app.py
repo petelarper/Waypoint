@@ -333,6 +333,11 @@ class Handler(BaseHTTPRequestHandler):
                 s = load()
                 return self.reply(200, dict(phone.status(), version=VERSION, ready=ready, folder=s["folder"], places=s["places"],
                                             phone=None if not found else "wifi" if found["wifi"] else "usb"))
+            if self.path == "/device":
+                found = device.pick_tunnel(tunnels(), UDID)
+                if not found:
+                    raise RuntimeError("No iPhone found")
+                return self.reply(200, phone.info(found["udid"]))
             if self.path == "/screen":
                 return self.reply(200, phone.grab(), "image/png")
         except Exception as e:
@@ -382,6 +387,7 @@ def selftest():
     """Used by the build script to check that everything got packaged."""
     import webview  # noqa: F401
     from pymobiledevice3.services.dvt.instruments.dvt_provider import DvtProvider  # noqa: F401
+    from pymobiledevice3.lockdown import create_using_usbmux  # noqa: F401
     from pymobiledevice3.services.dvt.instruments.screenshot import Screenshot  # noqa: F401
     from pymobiledevice3.services.dvt.instruments.location_simulation import LocationSimulation  # noqa: F401
     from pymobiledevice3.remote.remote_service_discovery import RemoteServiceDiscoveryService  # noqa: F401
