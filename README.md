@@ -61,7 +61,7 @@ Connection errors are logged in `/var/log/waypoint-tunnel.log`. App messages are
 
 ## Updates and security
 
-At launch and every six hours, Waypoint checks this repository and installs a higher version without asking. Updated code controls what runs after you type your password, so only install Waypoint from a repository you trust. If you maintain it, protect the GitHub account with two-factor authentication.
+Waypoint checks this repository on every open, and automatically updates.
 
 ## Uninstall
 
@@ -77,7 +77,5 @@ Restore your real location, quit Waypoint, then delete `Waypoint.app` and `~/Lib
 | `launcher.py` | Starts the app and loads updates |
 | `build.command` | Builds `Waypoint.app` and a DMG |
 | `start.command` | Runs in the browser without building |
-
-To release, raise the number in `version.txt` and push to `main`. Changes to `launcher.py`, `build.command` or the libraries need a reinstall.
 
 Built on [pymobiledevice3](https://github.com/doronz88/pymobiledevice3), [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright).
