@@ -1,0 +1,59 @@
+# Builds Waypoint.app on GitHub's Apple Silicon Macs, checks it starts, and
+# publishes Waypoint.dmg as a release. Runs when version.txt changes.
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [version.txt]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Read version
+        run: echo "VERSION=$(tr -d '[:space:]' < version.txt)" >> "$GITHUB_ENV"
+
+      - name: Build the app (also runs its start-up check)
+        run: SKIP_DMG=1 PYTHON=python3 bash build.command
+
+      - name: Sign ad hoc
+        run: codesign --force --deep --sign - dist/Waypoint.app
+
+      - name: Check the signed app still starts
+        run: |
+          rm -f "$HOME/Library/Application Support/Waypoint/selftest.ok"
+          dist/Waypoint.app/Contents/MacOS/Waypoint --selftest || true
+          test -f "$HOME/Library/Application Support/Waypoint/selftest.ok"
+
+      - name: Make the DMG
+        run: |
+          rm -rf build/dmg Waypoint.dmg && mkdir -p build/dmg
+          cp -R dist/Waypoint.app build/dmg/
+          ln -s /Applications build/dmg/Applications
+          hdiutil create -volname Waypoint -srcfolder build/dmg -ov -format UDZO Waypoint.dmg
+          hdiutil verify Waypoint.dmg
+          ls -lh Waypoint.dmg
+
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            gh release upload "v$VERSION" Waypoint.dmg --clobber
+          else
+            gh release create "v$VERSION" Waypoint.dmg \
+              --target "$GITHUB_SHA" --title "Waypoint $VERSION" --latest \
+              --notes "Download Waypoint.dmg, or install with the one-line command in the README."
+          fi

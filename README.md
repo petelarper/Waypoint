@@ -16,9 +16,11 @@ Paste this into Terminal:
 curl -fsSL https://raw.githubusercontent.com/petelarper/Waypoint/main/install.sh | bash
 ```
 
-It downloads the newest version, builds the app on your Mac, puts it in Applications and opens it. The build takes a few minutes.
+It downloads the ready-made app, puts it in Applications and opens it. You don't need Python, Xcode or anything else, and it takes under a minute.
 
-You need macOS, [Python 3.10 or newer](https://www.python.org/downloads/macos/) and an internet connection.
+**Prefer a file?** Download [Waypoint.dmg](https://github.com/petelarper/Waypoint/releases/latest/download/Waypoint.dmg), open it and drag Waypoint to Applications. The first time, macOS will say it can't verify the app. Go to **System Settings → Privacy & Security** and choose **Open Anyway**. The one-line command skips that step.
+
+Requires a Mac with Apple silicon. On an Intel Mac the installer builds the app instead, which needs [Python 3.10 or newer](https://www.python.org/downloads/macos/).
 
 ## Set up your iPhone
 
@@ -75,7 +77,9 @@ Restore your real location, quit Waypoint, then delete `Waypoint.app` and `~/Lib
 | `device.py` | Connection to the iPhone |
 | `web/index.html` | Interface |
 | `launcher.py` | Starts the app and loads updates |
-| `build.command` | Builds `Waypoint.app` and a DMG |
+| `build.command` | Builds `Waypoint.app` and a DMG on your own Mac |
+| `install.sh` | The one-line installer |
+| `.github/workflows/release.yml` | Builds, checks and publishes `Waypoint.dmg` |
 | `start.command` | Runs in the browser without building |
 
 Built on [pymobiledevice3](https://github.com/doronz88/pymobiledevice3), [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright).
