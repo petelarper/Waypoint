@@ -3,7 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 echo "1/5 Installing build tools..."
-python3 -m venv .buildvenv
+"${PYTHON:-python3}" -m venv .buildvenv
 ./.buildvenv/bin/pip install -q --upgrade pip
 ./.buildvenv/bin/pip install -q pymobiledevice3 pywebview pyinstaller
 
@@ -52,6 +52,7 @@ if [ ! -f "$HOME/Library/Application Support/Waypoint/selftest.ok" ]; then
   echo "The app built but failed its check. Send the messages above to get it fixed."; exit 1
 fi
 
+[ -n "$SKIP_DMG" ] && exit 0   # the installer only needs the app
 echo "5/5 Making the DMG..."
 rm -rf build/dmg Waypoint.dmg && mkdir build/dmg
 cp -R dist/Waypoint.app build/dmg/
