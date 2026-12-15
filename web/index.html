@@ -1,0 +1,438 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="origin">
+<title>Waypoint</title>
+<link rel="stylesheet" href="/vendor/leaflet.css">
+<script src="/vendor/leaflet.js"></script>
+<style>
+  :root { --bg:#f7f9fb; --ink:#14202e; --soft:#5d6b7c; --line:#d8e0e8; --field:#fff; --mark:#c4197a; --ok:#1f8a5b; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#111b29; --ink:#e8eef5; --soft:#93a3b8; --line:#26354a; --field:#182537; --mark:#ff4fa8; --ok:#4cc38a; }
+    .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(.92) contrast(.88) saturate(.7); }
+    .leaflet-container { background:#111b29; }
+  }
+  * { box-sizing:border-box; }
+  [hidden] { display:none !important; }
+  body { margin:0; display:flex; height:100vh; overflow:hidden; background:var(--bg); color:var(--ink);
+         font:14px/1.4 -apple-system, BlinkMacSystemFont, sans-serif; }
+  aside { width:312px; flex:none; display:flex; flex-direction:column; border-right:1px solid var(--line); }
+  .scroll { flex:1; overflow:auto; padding:18px 20px; }
+  footer { padding:14px 20px 18px; border-top:1px solid var(--line); }
+  header { display:flex; justify-content:space-between; align-items:baseline; }
+  h1 { margin:0; font-size:19px; font-weight:650; letter-spacing:-.01em; }
+  #phoneState { font-size:12px; color:var(--soft); }
+  #phoneState::before { content:""; display:inline-block; width:7px; height:7px; border-radius:50%;
+                        margin-right:6px; background:var(--soft); }
+  #phoneState.on::before { background:var(--ok); }
+  /* The position readout is the one large element, like a GPS unit */
+  #readout { margin:12px 0 16px; font-size:34px; font-weight:250; line-height:1.15; letter-spacing:-.02em;
+             font-variant-numeric:tabular-nums; }
+  #readout small { font-size:15px; margin-left:4px; color:var(--mark); }
+  input, button { font:inherit; color:inherit; }
+  input { width:100%; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); }
+  button { padding:8px 12px; border:1px solid var(--line); border-radius:8px; background:var(--field); cursor:pointer; }
+  button:hover { border-color:var(--soft); }
+  button:disabled { opacity:.45; cursor:default; }
+  :focus-visible { outline:2px solid var(--mark); outline-offset:2px; }
+  .primary { width:100%; background:var(--mark); border-color:var(--mark); color:#fff; font-weight:600; padding:11px; }
+  .row { display:flex; gap:8px; margin:8px 0; }
+  .row > * { flex:1; min-width:0; }
+  .tabs { display:flex; margin:16px 0 12px; border-bottom:1px solid var(--line); }
+  .tabs button { flex:1; border:0; border-bottom:2px solid transparent; border-radius:0; background:none; color:var(--soft); }
+  .tabs button[aria-selected=true] { color:var(--ink); border-bottom-color:var(--mark); font-weight:600; }
+  label { font-size:12px; color:var(--soft); }
+  label input[type=number] { margin-top:3px; color:var(--ink); font-size:14px; }
+  .check { display:flex; gap:7px; align-items:center; margin:4px 0 12px; font-size:14px; color:var(--ink); }
+  .check input { width:auto; accent-color:var(--mark); }
+  .link { border:0; background:none; padding:2px 0; color:var(--soft); text-decoration:underline; text-underline-offset:3px; }
+  h2 { margin:24px 0 6px; font-size:14px; font-weight:600; }
+  ul { list-style:none; margin:0; padding:0; }
+  li { display:flex; border-bottom:1px solid var(--line); }
+  li button { border:0; background:none; border-radius:0; }
+  li button:first-child { flex:1; text-align:left; padding-left:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .empty { font-size:13px; color:var(--soft); }
+  #bar { height:4px; margin:10px 0; border-radius:2px; background:var(--line); overflow:hidden; }
+  #bar i { display:block; height:100%; background:var(--mark); }
+  #msg { min-height:20px; margin:0 0 10px; white-space:pre-wrap; word-break:break-word; max-height:120px; overflow:auto; }
+  .speed { font-size:22px; font-weight:300; font-variant-numeric:tabular-nums; }
+  .speed small { font-size:13px; color:var(--soft); margin-left:8px; }
+  input[type=range] { padding:0; border:0; background:none; accent-color:var(--mark); }
+  #presets { gap:4px; margin-top:4px; }
+  #presets button { padding:5px 0; font-size:13px; }
+  #stats { display:grid; grid-template-columns:auto 1fr; gap:2px 12px; margin:0 0 10px;
+           font-size:13px; font-variant-numeric:tabular-nums; }
+  #stats dt { color:var(--soft); }
+  #stats dd { margin:0; text-align:right; }
+  #reconnect { font-size:12px; }
+  #about, #update { font-size:12px; color:var(--soft); }
+  #ready { margin:6px 0; font-size:13px; color:var(--mark); }
+  #folder { font-size:12px; color:var(--soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  main { flex:1; min-width:0; }
+  #map { height:100%; }
+  #screenPanel { width:310px; flex:none; padding:14px; border-left:1px solid var(--line); text-align:center; }
+  #frame { max-width:100%; max-height:calc(100vh - 60px); border-radius:28px; border:6px solid #05080d; }
+  #frame:not([src]) { visibility:hidden; }
+  #fps { font-size:12px; color:var(--soft); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+</style>
+</head>
+<body>
+<aside>
+  <div class="scroll">
+    <header><h1>Waypoint</h1><span id="phoneState">No phone</span></header>
+    <button id="reconnect" class="link">Reconnect phone</button>
+    <div id="readout" aria-live="off"></div>
+    <form id="search"><input id="q" placeholder="Search a place or lat, lon" aria-label="Search"></form>
+    <div class="tabs" role="tablist">
+      <button id="tabPin" role="tab" aria-selected="true">Teleport</button>
+      <button id="tabRoute" role="tab" aria-selected="false">Route</button>
+    </div>
+
+    <section id="pinUI">
+      <button id="set" class="primary">Set location</button>
+      <form id="saveForm" class="row">
+        <input id="placeName" placeholder="Name this place" aria-label="Place name">
+        <button style="flex:none">Save</button>
+      </form>
+      <h2>Saved places</h2>
+      <ul id="places"></ul>
+    </section>
+
+    <section id="routeUI" hidden>
+      <div class="speed"><span id="speedText"></span><small id="speedMph"></small></div>
+      <input type="range" id="slider" min="0" max="1000" aria-label="Speed">
+      <div class="row" id="presets">
+        <button data-speed="5">Walk</button><button data-speed="10">Run</button>
+        <button data-speed="18">Bike</button><button data-speed="60">Drive</button>
+      </div>
+      <div class="row">
+        <label>Laps<input type="number" id="laps" value="1" min="1" max="100"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="roads" checked>Follow roads</label>
+      <button id="play" class="primary">Start route</button>
+      <div id="progress" hidden>
+        <div id="bar"><i></i></div>
+        <dl id="stats">
+          <dt>Travelled</dt><dd id="sDone"></dd>
+          <dt>Remaining</dt><dd id="sLeft"></dd>
+          <dt>Time left</dt><dd id="sTime"></dd>
+          <dt>Arrives</dt><dd id="sEta"></dd>
+          <dt>Lap</dt><dd id="sLap"></dd>
+        </dl>
+        <button id="pause" style="width:100%">Pause route</button>
+      </div>
+      <div class="row">
+        <button id="undo">Undo stop</button>
+        <button id="reset">Clear route</button>
+      </div>
+      <button id="import" class="link">Import a GPX file</button>
+      <input type="file" id="file" accept=".gpx" hidden>
+    </section>
+  </div>
+
+  <footer>
+    <div id="msg" role="status">Click the map to drop a pin.</div>
+    <button id="stop" style="width:100%">Restore real location</button>
+    <div class="row">
+      <button id="shot">Screenshot</button>
+      <button id="live">Live screen</button>
+    </div>
+    <div id="folder"></div>
+    <button id="change" class="link">Change save folder</button>
+    <div id="ready" hidden></div>
+    <div id="about"><span id="version"></span> <button id="update" class="link">Install update</button></div>
+    <input type="file" id="zip" accept=".zip" hidden>
+  </footer>
+</aside>
+<main><div id="map"></div></main>
+<div id="screenPanel" hidden><div id="fps">Connecting...</div><img id="frame" alt="iPhone screen"></div>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $('msg').textContent = t;
+const map = L.map('map', { zoomControl: false }).setView([40.7128, -74.006], 13);
+L.control.zoom({ position: 'topright' }).addTo(map);
+L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+  { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(map);
+const MARK = '#e0218a';
+const MAX_SPEED = 300;
+let speed = 5, routeActive = false, speedTimer = null, speedEdited = 0;
+let mode = 'pin', pin = null, stops = [], imported = null, path = [], line = null, dots = [], mover = null, draws = 0;
+
+function showSpeed() {
+  $('speedText').textContent = speed + ' km/h';
+  $('speedMph').textContent = (speed * 0.621371).toFixed(speed < 16 ? 1 : 0) + ' mph';
+}
+function setSpeed(value, moveSlider = true) {
+  speed = Math.min(MAX_SPEED, Math.max(1, Math.round(value)));
+  if (moveSlider) $('slider').value = 1000 * Math.log(speed) / Math.log(MAX_SPEED);
+  showSpeed();
+  speedEdited = Date.now();
+  clearTimeout(speedTimer);
+  speedTimer = setTimeout(() => {
+    if (routeActive) api('/speed', { speed }).catch(e => say(e.message));
+    else draw();  // walking and driving use different roads
+  }, 150);
+}
+function readout(lat, lng) {
+  const f = (v, a, b) => `${Math.abs(v).toFixed(5)}°<small>${v >= 0 ? a : b}</small>`;
+  $('readout').innerHTML = f(lat, 'N', 'S') + '<br>' + f(lng, 'E', 'W');
+}
+async function api(url, body) {
+  const options = { headers: { 'X-Waypoint': '1' } };
+  if (body !== undefined) { options.method = 'POST'; options.body = JSON.stringify(body); }
+  const r = await fetch(url, options);
+  if (!r.ok) throw new Error((await r.json()).error);
+  return url === '/screen' ? r.blob() : r.json();
+}
+let busy = false;
+async function act(label, fn) {
+  if (busy) return;
+  busy = true; say(label);
+  const buttons = document.querySelectorAll('.primary, #stop, #pause, #shot, #change, #reconnect, #update');
+  buttons.forEach(b => b.disabled = true);
+  try { await fn(); } catch (e) { say(e.message); }
+  buttons.forEach(b => b.disabled = false);
+  busy = false;
+  refresh();
+}
+
+function setPin(lat, lng) {
+  const at = L.latLng(lat, lng).wrap();
+  if (pin) pin.setLatLng(at);
+  else pin = L.circleMarker(at, { radius: 9, color: '#fff', weight: 3, fillColor: MARK, fillOpacity: 1 }).addTo(map);
+  readout(at.lat, at.lng);
+}
+async function draw() {
+  const mine = ++draws;
+  dots.forEach(d => d.remove());
+  const ends = imported ? [imported[0], imported[imported.length - 1]] : stops;
+  dots = ends.map(s => L.circleMarker(s, { radius: 6, color: MARK, fillColor: '#fff', fillOpacity: 1 }).addTo(map));
+  const laps = +$('laps').value || 1;
+  let next = imported || stops.map(s => [s.lat, s.lng]);
+  if (!imported && $('roads').checked && stops.length > 1) {
+    $('play').disabled = true;
+    const via = laps > 1 ? stops.concat([stops[0]]) : stops;  // route the return leg by road too
+    const profile = speed > 20 ? 'car' : 'foot';
+    const coords = via.map(s => { const w = L.latLng(s).wrap(); return w.lng + ',' + w.lat; }).join(';');
+    try {
+      const r = await fetch(`https://routing.openstreetmap.de/routed-${profile}/route/v1/driving/${coords}?overview=full&geometries=geojson`);
+      const j = await r.json();
+      if (mine !== draws) return;
+      next = j.routes[0].geometry.coordinates.map(c => [c[1], c[0]]);
+    } catch (e) {
+      if (mine !== draws) return;
+      say('Road routing failed, so the route uses straight lines.');
+    }
+  }
+  path = next;
+  $('play').disabled = false;
+  if (line) line.remove();
+  line = L.polyline(path, { color: MARK, weight: 4 }).addTo(map);
+}
+map.on('click', e => {
+  if (mode === 'pin') return setPin(e.latlng.lat, e.latlng.lng);
+  imported = null;
+  stops.push(e.latlng);
+  draw();
+});
+
+function setMode(next) {
+  mode = next;
+  $('pinUI').hidden = next !== 'pin';
+  $('routeUI').hidden = next !== 'route';
+  $('tabPin').setAttribute('aria-selected', next === 'pin');
+  $('tabRoute').setAttribute('aria-selected', next === 'route');
+  say(next === 'pin' ? 'Click the map to drop a pin.' : 'Click the map to add stops.');
+}
+$('tabPin').onclick = () => setMode('pin');
+$('tabRoute').onclick = () => setMode('route');
+
+$('set').onclick = () => {
+  if (!pin) return say('Drop a pin first.');
+  const p = pin.getLatLng();
+  act('Setting location...', async () => { await api('/set', { point: [p.lat, p.lng] }); say('Location set. Keep Waypoint open.'); });
+};
+$('play').onclick = () => {
+  if (path.length < 2) return say('Add at least two stops.');
+  const points = path.map(p => { const w = L.latLng(p).wrap(); return [w.lat, w.lng]; });
+  act('Starting route...', async () => {
+    await api('/route', { points, speed, laps: +$('laps').value });
+    say('Route started.');
+  });
+};
+let paused = false;
+$('pause').onclick = () => act(paused ? 'Resuming...' : 'Pausing...', async () => {
+  const was = paused;
+  await api(was ? '/resume' : '/pause', {});
+  say(was ? 'Route resumed.' : 'Route paused. Your phone stays where it is.');
+});
+$('reconnect').onclick = () => act('Reconnecting. Enter your password if asked...', async () => {
+  await api('/reconnect', {});
+  say('Reconnecting. Waiting for the iPhone...');
+});
+$('stop').onclick = () => act('Restoring...', async () => { await api('/clear', {}); say('Real location restored.'); });
+$('undo').onclick = () => { imported = null; stops.pop(); draw(); };
+$('reset').onclick = () => { imported = null; stops = []; draw(); };
+$('roads').onchange = $('laps').onchange = draw;
+$('slider').oninput = () => setSpeed(Math.pow(MAX_SPEED, $('slider').value / 1000), false);
+document.querySelectorAll('#presets button').forEach(b => b.onclick = () => setSpeed(+b.dataset.speed));
+
+$('import').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const file = $('file').files[0];
+  if (!file) return;
+  const xml = new DOMParser().parseFromString(await file.text(), 'application/xml');
+  let nodes = [];
+  for (const tag of ['trkpt', 'rtept', 'wpt']) { nodes = [...xml.getElementsByTagName(tag)]; if (nodes.length) break; }
+  const pts = nodes.map(n => [+n.getAttribute('lat'), +n.getAttribute('lon')]).filter(p => p.every(Number.isFinite));
+  $('file').value = '';
+  if (pts.length < 2) return say('That file has fewer than two points.');
+  imported = pts; stops = [];
+  await draw();
+  map.fitBounds(line.getBounds(), { padding: [40, 40] });
+  say(`Imported ${pts.length} points from ${file.name}.`);
+};
+
+$('search').onsubmit = async e => {
+  e.preventDefault();
+  const q = $('q').value.trim();
+  if (!q) return;
+  const m = q.match(/^(-?\d+(?:\.\d+)?)\s*[, ]\s*(-?\d+(?:\.\d+)?)$/);
+  let at = m ? [+m[1], +m[2]] : null;
+  if (!at) {
+    say('Searching...');
+    try {
+      const j = await (await fetch('https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(q))).json();
+      if (j[0]) at = [+j[0].lat, +j[0].lon];
+    } catch (err) { return say('Search failed. Check your internet connection.'); }
+  }
+  if (!at) return say('No place found. Try a different search.');
+  map.setView(at, 15);
+  if (mode === 'pin') setPin(at[0], at[1]);
+  say('Found it.');
+};
+
+$('saveForm').onsubmit = e => {
+  e.preventDefault();
+  const name = $('placeName').value.trim();
+  if (!pin || !name) return say('Drop a pin and type a name first.');
+  const p = pin.getLatLng();
+  act('Saving...', async () => { await api('/places', { name, point: [p.lat, p.lng] }); $('placeName').value = ''; say('Saved ' + name + '.'); });
+};
+let shown = null;
+function showPlaces(places) {
+  const key = JSON.stringify(places);
+  if (key === shown) return;
+  shown = key;
+  $('places').replaceChildren(...places.map((p, i) => {
+    const li = document.createElement('li'), go = document.createElement('button'), del = document.createElement('button');
+    go.textContent = p.name;
+    go.onclick = () => { map.setView(p.point, 15); setPin(p.point[0], p.point[1]); };
+    del.textContent = '✕';
+    del.setAttribute('aria-label', 'Delete ' + p.name);
+    del.onclick = () => act('Deleting...', async () => { await api('/places/delete', { index: i }); say('Deleted ' + p.name + '.'); });
+    li.append(go, del);
+    return li;
+  }));
+  if (!places.length) $('places').innerHTML = '<li class="empty">Drop a pin, name it, and save it here.</li>';
+}
+
+let lastError = '', lastState = null;
+const km = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(2) + ' km';
+function duration(s) {
+  s = Math.round(s);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60);
+  return h ? `${h} h ${m} min` : m ? `${m} min ${s % 60} s` : `${s} s`;
+}
+async function refresh() {
+  let s;
+  try { s = await api('/status'); } catch (e) { return; }
+  $('phoneState').textContent = s.phone === 'usb' ? 'Connected by USB' : s.phone === 'wifi' ? 'Connected over Wi-Fi' : 'No phone';
+  $('phoneState').className = s.phone ? 'on' : '';
+  $('folder').textContent = 'Screenshots go to ' + s.folder;
+  $('folder').title = s.folder;
+  $('version').textContent = 'Version ' + s.version;
+  $('ready').hidden = !s.ready;
+  if (s.ready) $('ready').textContent = `Version ${s.ready} is ready. Quit and reopen Waypoint.`;
+  showPlaces(s.places);
+  const r = s.route;
+  routeActive = !!r;
+  $('progress').hidden = !r;
+  if (mover && !r) { mover.remove(); mover = null; }
+  if (r) {
+    paused = r.state === 'paused';
+    $('pause').textContent = paused ? 'Resume route' : 'Pause route';
+    $('pause').hidden = r.state === 'done';
+    $('bar').firstChild.style.width = (r.total ? r.done / r.total * 100 : 100) + '%';
+    $('sDone').textContent = km(r.done);
+    $('sLeft').textContent = km(r.total - r.done);
+    $('sTime').textContent = duration(r.left);
+    $('sEta').textContent = paused || r.state === 'done' ? '-' :
+      new Date(Date.now() + r.left * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    $('sLap').textContent = `${r.lap} of ${r.laps}`;
+    if (Date.now() - speedEdited > 2000 && Math.round(r.speed) !== speed) {
+      speed = Math.round(r.speed); $('slider').value = 1000 * Math.log(speed) / Math.log(MAX_SPEED); showSpeed();
+    }
+    if (!mover) mover = L.circleMarker(r.pos, { radius: 9, color: '#fff', weight: 3, fillColor: MARK, fillOpacity: 1 }).addTo(map);
+    mover.setLatLng(r.pos);
+    readout(r.pos[0], r.pos[1]);
+    if (r.state === 'done' && lastState !== 'done') say('Arrived. Holding the final location.');
+  }
+  if (s.error && s.error !== lastError) say('Lost the iPhone, retrying. ' + s.error);
+  if (!s.error && lastError) say(s.holding ? 'Reconnected.' : '');
+  lastError = s.error;
+  lastState = r && r.state;
+}
+
+$('update').onclick = () => $('zip').click();
+$('zip').onchange = () => {
+  const file = $('zip').files[0];
+  if (!file) return;
+  act('Installing update...', async () => {
+    const r = await fetch('/update', { method: 'POST', headers: { 'X-Waypoint': '1' }, body: file });
+    const j = await r.json();
+    $('zip').value = '';
+    say(r.ok ? `Version ${j.version} installed. Quit and reopen Waypoint.` : j.error);
+  });
+};
+$('change').onclick = () => act('Choose a folder...', async () => { await api('/folder', {}); say('Save folder updated.'); });
+$('shot').onclick = () => act('Taking screenshot...', async () => {
+  const r = await api('/screenshot', {});
+  say('Saved ' + r.path.split('/').pop());
+});
+let live = 0, sessions = 0;
+function showLive(on) {
+  $('screenPanel').hidden = !on;
+  $('live').textContent = on ? 'Hide screen' : 'Live screen';
+  map.invalidateSize();
+}
+$('live').onclick = async () => {
+  if (live) { live = 0; return showLive(false); }
+  const mine = live = ++sessions;
+  $('fps').textContent = 'Connecting...';
+  showLive(true);
+  while (live === mine) {
+    const began = performance.now();
+    try {
+      const blob = await api('/screen');
+      if (live !== mine) break;
+      const old = $('frame').getAttribute('src');
+      $('frame').src = URL.createObjectURL(blob);
+      if (old) URL.revokeObjectURL(old);
+      $('fps').textContent = (1000 / (performance.now() - began)).toFixed(1) + ' frames per second';
+    } catch (e) {
+      if (live === mine) { live = 0; showLive(false); say('Screen error: ' + e.message); }
+    }
+    await new Promise(done => setTimeout(done, 30));
+  }
+};
+
+readout(40.7128, -74.006);
+$('slider').value = 1000 * Math.log(speed) / Math.log(MAX_SPEED);
+showSpeed();
+(async function poll() { await refresh(); setTimeout(poll, 1000); })();
+</script>
+</body>
+</html>

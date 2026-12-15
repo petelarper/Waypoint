@@ -1,0 +1,8 @@
+.venv/
+.buildvenv/
+build/
+dist/
+web/vendor/
+__pycache__/
+*.dmg
+*.log
