@@ -54,7 +54,7 @@ Waypoint Go changes the iPhone's location from the iPhone itself, with no Mac ne
 
 Waypoint Go talks to the phone through the same encrypted developer tunnel Xcode uses (Apple's remote pairing), made with [idevice](https://github.com/jkcoxson/idevice). If the app says *Broken pipe* or asks for the newer pairing file, plug the phone in and press **Copy pairing file again**. On iOS 27 you can pair without the Mac: in Waypoint Go's Setup tap **Pair on this iPhone**, then in Settings → Privacy & Security → Developer Mode tap **Pair with Waypoint Go**. Waypoint Go also tells you when a newer build is on GitHub.
 
-With a free Apple ID the app stops opening after 7 days. Plug the phone in and press **Install on iPhone** again to renew it; saved places are kept. After the iPhone restarts, Waypoint Go mounts the developer image again by itself, which needs internet.
+With a free Apple ID the app stops opening after 7 days. To renew it without the Mac, open Waypoint Go's Setup and press **Renew and update now**: it signs the latest build from GitHub with your Apple ID and installs it over the old one (needs internet and the WaypointGo tunnel). Installing from the Mac copies your Apple ID session (not your password) into the app for this; you can also sign in there. Plug the phone in and press **Install on iPhone** again to renew it; saved places are kept. After the iPhone restarts, Waypoint Go mounts the developer image again by itself, which needs internet.
 
 Signing uses [plumesign](https://github.com/claration/Impactor), which may ask a public anisette server (`mac-ani.jkcoxson.com`) for the device details Apple's sign-in expects. Your password is not sent there.
 

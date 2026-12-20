@@ -1,0 +1,20 @@
+# Signs Waypoint Go with the user's Apple ID on the iPhone itself, so the app can renew
+# its 7-day signature and install new builds without a Mac. A thin C wrapper around
+# plume_core and plume_utils from github.com/claration/Impactor; build-sign.sh builds it
+# inside a pinned Impactor checkout, as a member of that workspace.
+[package]
+name = "waypoint_sign"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "time", "net"] }
+rustls.workspace = true
+plume_core = { path = "../../crates/plume_core" }
+plume_utils = { path = "../../crates/plume_utils" }
+plume_store = { path = "../../crates/plume_store" }

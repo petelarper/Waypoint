@@ -379,6 +379,7 @@ async def _send_to_phone(udid, remote_pairing=None):
             await afc.set_file_contents("/Documents/pairingFile.plist", plistlib.dumps(record))
             if remote_pairing:
                 await afc.set_file_contents("/Documents/rpPairingFile.plist", remote_pairing)
+            await _send_signing_session(afc)
             try:
                 files = developer_image_files()
             except Exception as e:
@@ -392,6 +393,23 @@ async def _send_to_phone(udid, remote_pairing=None):
         return bundle
     finally:
         await lockdown.close()
+
+
+async def _send_signing_session(afc):
+    """Copy plumesign's Apple ID session (tokens, signing key, anisette state, not the password)
+    so Waypoint Go can renew and update itself on the iPhone with the same certificate."""
+    folder = COMPANION / "PlumeImpactor"
+    if not (folder / "accounts.json").is_file():
+        return
+    for path in sorted(folder.rglob("*")):
+        if not path.is_file() or path.stat().st_size > 5_000_000:
+            continue
+        remote = "/Documents/.signing/" + path.relative_to(folder).as_posix()
+        try:
+            await afc.makedirs(remote.rsplit("/", 1)[0])
+            await afc.set_file_contents(remote, path.read_bytes())
+        except Exception as e:
+            print("Could not copy", path.name, "to Waypoint Go:", e)
 
 
 async def _check_installed(udid):

@@ -218,6 +218,61 @@ final class PhoneLink {
         (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
     }
 
+    // MARK: Installing a new copy of this app
+
+    /// This iPhone's UDID and name, which Apple needs to sign the app for it.
+    func identity() async throws -> (udid: String, name: String) {
+        try await onQueue {
+            do {
+                try self.openTunnel()
+                guard let udid = try self.lockdownString("UniqueDeviceID") else {
+                    throw PhoneError(message: "Could not read this iPhone's UDID")
+                }
+                return (udid, try self.lockdownString("DeviceName") ?? "iPhone")
+            } catch {
+                self.close()
+                throw error
+            }
+        }
+    }
+
+    /// Installs a signed .ipa over the tunnel. Installing this app's own bundle ID replaces it:
+    /// iOS closes the app when it is done, keeping its data.
+    func install(ipa: URL) async throws {
+        try await onQueue {
+            do {
+                try self.openTunnel()
+                let data = try Data(contentsOf: ipa)
+                let staging = "PublicStaging"
+                let remote = "\(staging)/WaypointGo.ipa"
+
+                var afc: OpaquePointer?
+                try check(afc_client_connect_rsd(self.adapter, self.handshake, &afc), "Opening file transfer")
+                defer { afc_client_free(afc) }
+                if let error = afc_make_directory(afc, staging) { idevice_error_free(error) }  // may exist
+                var file: OpaquePointer?
+                try check(afc_file_open(afc, remote, AfcWrOnly, &file), "Copying the app to the iPhone")
+                let written = data.withUnsafeBytes { bytes in
+                    afc_file_write(file, bytes.bindMemory(to: UInt8.self).baseAddress, data.count)
+                }
+                let closed = afc_file_close(file)
+                try check(written, "Copying the app to the iPhone")
+                try check(closed, "Copying the app to the iPhone")
+
+                var installer: OpaquePointer?
+                try check(installation_proxy_connect_rsd(self.adapter, self.handshake, &installer), "Opening the installer")
+                defer { installation_proxy_client_free(installer) }
+                let options = plist_new_dict()
+                defer { plist_free(options) }
+                plist_dict_set_item(options, "CFBundleIdentifier", plist_new_string(Bundle.main.bundleIdentifier ?? ""))
+                try check(installation_proxy_install(installer, remote, options), "Installing")
+            } catch {
+                self.close()
+                throw error
+            }
+        }
+    }
+
     // MARK: Tunnel
 
     private func openTunnel() throws {
