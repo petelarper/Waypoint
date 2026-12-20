@@ -67,12 +67,24 @@ jobs:
           ./plumesign-macos-arm64 --help | head -5
           ls -lh plumesign-macos-arm64
 
+      # Waypoint runs "idevice-tools rppairing pair" over USB to make the remote pairing file
+      # that lets Waypoint Go open Apple's developer tunnel on the iPhone by itself.
+      - name: Build idevice-tools for Apple silicon Macs
+        run: |
+          (cd ios/.build/idevice && cargo build --release -p idevice-tools --bin idevice-tools --target aarch64-apple-darwin)
+          cp ios/.build/idevice/target/aarch64-apple-darwin/release/idevice-tools idevice-tools-macos-arm64
+          codesign --force --sign - idevice-tools-macos-arm64
+          ./idevice-tools-macos-arm64 --about 2>&1 | head -3 || true
+          ./idevice-tools-macos-arm64 rppairing --help 2>&1 | head -10 || true
+          ls -lh idevice-tools-macos-arm64
+
       - uses: actions/upload-artifact@v4
         with:
           name: waypoint-go
           path: |
             ios/WaypointGo.ipa
             plumesign-macos-arm64
+            idevice-tools-macos-arm64
 
       - name: Publish to the companion release
         if: github.ref == 'refs/heads/main'
@@ -84,7 +96,7 @@ jobs:
               --title "Waypoint Go (iPhone app)" \
               --notes "Downloaded by Waypoint on the Mac when you press Install on iPhone. Not for installing by hand."
           fi
-          gh release upload companion ios/WaypointGo.ipa plumesign-macos-arm64 --clobber
+          gh release upload companion ios/WaypointGo.ipa plumesign-macos-arm64 idevice-tools-macos-arm64 --clobber
 
   # Opens Waypoint Go in the iOS Simulator and takes screenshots of each screen. Location
   # simulation itself needs a real iPhone (the loopback VPN and the pairing file), so it is not tested here.

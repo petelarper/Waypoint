@@ -8,15 +8,17 @@ struct SetupView: View {
     @State private var importing = false
     @State private var testing = false
     @State private var result = ""
+    @State private var results: [(ok: Bool, text: String)] = []
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    step(sim.hasPairing, "Pairing file",
-                         sim.hasPairing ? "Copied from your Mac." :
+                    step(Files.hasRemotePairing, "Pairing file",
+                         Files.hasRemotePairing ? "Copied from your Mac." :
+                            sim.hasPairing ? "This is an older pairing file. Plug this iPhone into your Mac, open Waypoint > Waypoint Go for iPhone and press Copy pairing file again." :
                             "Plug this iPhone into your Mac, open Waypoint and press Install on iPhone. It copies the pairing file here.")
-                    if !sim.hasPairing {
+                    if !Files.hasRemotePairing {
                         Button("Import a pairing file…") { importing = true }
                     }
                 } footer: {
@@ -44,8 +46,8 @@ struct SetupView: View {
                     step(true, "Developer Mode",
                          "Already on, or this app could not open.")
                     step(Files.hasDeveloperImage, "Developer image saved",
-                         Files.hasDeveloperImage ? "The app can mount it again by itself after a restart (needs internet)."
-                                                 : "Waypoint on the Mac copies it here. Until then, connect to the Mac after each restart.")
+                         Files.hasDeveloperImage ? "The app mounts it again by itself after a restart (needs internet)."
+                                                 : "The app downloads it the first time it needs it (about 20 MB).")
                 }
 
                 Section {
@@ -55,6 +57,9 @@ struct SetupView: View {
                         HStack { Text("Test connection"); Spacer(); if testing { ProgressView() } }
                     }
                     .disabled(testing || !sim.hasPairing)
+                    ForEach(Array(results.enumerated()), id: \.offset) { _, line in
+                        step(line.ok, line.ok ? "OK" : "Problem", line.text)
+                    }
                     if !result.isEmpty { Text(result).font(.footnote) }
                 }
 
@@ -98,12 +103,10 @@ struct SetupView: View {
         testing = true
         defer { testing = false }
         sim.refreshSetup()
-        do {
-            let mounted = try await sim.link.mountDeveloperImageIfNeeded()
-            result = mounted ? "Connected, and mounted the developer image." : "Connected. Everything is ready."
-        } catch {
-            result = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
+        result = ""
+        results = []
+        results = await sim.link.diagnose()
+        sim.refreshSetup()
     }
 
     private func importPairing(_ picked: Result<URL, Error>) {
@@ -111,11 +114,7 @@ struct SetupView: View {
             let url = try picked.get()
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
-            guard (try? PropertyListSerialization.propertyList(from: data, format: nil)) is [String: Any] else {
-                throw PhoneError(message: "That file is not a pairing file.")
-            }
-            try data.write(to: Files.pairing, options: .atomic)
+            try Files.importPairing(try Data(contentsOf: url))
             sim.refreshSetup()
             result = "Pairing file imported."
         } catch {
