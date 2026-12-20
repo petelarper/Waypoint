@@ -36,6 +36,7 @@ jobs:
             ~/.cargo/git
             ios/.build/idevice/target
             ios/.build/em_proxy/target
+            ios/.build/impactor-ios/target
             build/impactor/target
           key: companion-${{ env.IDEVICE_COMMIT }}-${{ env.IMPACTOR_COMMIT }}-${{ env.EMPROXY_COMMIT }}
 
@@ -44,6 +45,9 @@ jobs:
 
       - name: Build em_proxy (WireGuard loopback) for iPhone
         run: WORK="$PWD/ios/.build/em_proxy" ios/build-emproxy.sh
+
+      - name: Build the on-iPhone signer
+        run: WORK="$PWD/ios/.build/impactor-ios" ios/build-sign.sh
 
       - name: Build WaypointGo.ipa
         run: |
@@ -118,12 +122,14 @@ jobs:
             ~/.cargo/git
             ios/.build/idevice/target
             ios/.build/em_proxy/target
+            ios/.build/impactor-ios/target
           key: companion-sim-${{ env.IDEVICE_COMMIT }}-${{ env.EMPROXY_COMMIT }}
 
       - name: Build for the Simulator
         run: |
           TARGET=aarch64-apple-ios-sim SDK=iphonesimulator WORK="$PWD/ios/.build/idevice" ios/build-idevice.sh
           TARGET=aarch64-apple-ios-sim WORK="$PWD/ios/.build/em_proxy" ios/build-emproxy.sh
+          TARGET=aarch64-apple-ios-sim SDK=iphonesimulator WORK="$PWD/ios/.build/impactor-ios" ios/build-sign.sh
           brew install xcodegen
           cd ios && xcodegen generate
           xcodebuild -project WaypointGo.xcodeproj -scheme WaypointGo -configuration Debug \

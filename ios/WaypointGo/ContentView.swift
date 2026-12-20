@@ -46,7 +46,7 @@ struct ContentView: View {
         }
         .task {
             if await UpdateCheck.newer() != nil {
-                sim.notice = "A newer Waypoint Go is ready. Install it from Waypoint on your Mac."
+                sim.notice = "A newer Waypoint Go is ready. Open Setup and press Renew and update now."
             }
         }
         .onChange(of: scenePhase) { _, phase in

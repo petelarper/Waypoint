@@ -1,0 +1,4 @@
+module WaypointSign [system] {
+  header "waypoint_sign.h"
+  export *
+}

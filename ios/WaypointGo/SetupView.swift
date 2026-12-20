@@ -11,6 +11,10 @@ struct SetupView: View {
     @State private var results: [(ok: Bool, text: String)] = []
     @StateObject private var pairing = PhonePairing()
     @State private var update: Date?
+    @StateObject private var updater = SelfUpdate()
+    @State private var email = ""
+    @State private var password = ""
+    @State private var code = ""
 
     var body: some View {
         NavigationStack {
@@ -69,9 +73,11 @@ struct SetupView: View {
                 if let update {
                     Section {
                         step(false, "Update ready",
-                             "A newer Waypoint Go was published \(update.formatted(date: .abbreviated, time: .shortened)). Plug this iPhone into your Mac and press Install on iPhone in Waypoint.")
+                             "A newer Waypoint Go was published \(update.formatted(date: .abbreviated, time: .shortened)). Press Renew and update now below.")
                     }
                 }
+
+                renewSection
 
                 if let expiry = SigningInfo.expiry {
                     Section {
@@ -81,7 +87,7 @@ struct SetupView: View {
                             Image(systemName: expiry.timeIntervalSinceNow < 2 * 86400 ? "clock.badge.exclamationmark" : "checkmark.seal")
                         }
                     } footer: {
-                        Text("A free Apple ID signs apps for 7 days. Before then, connect to Waypoint on your Mac and press Install on iPhone again. Your saved places are kept.")
+                        Text("A free Apple ID signs apps for 7 days. Before then, press Renew and update now (or Install on iPhone in Waypoint on your Mac). Your saved places are kept.")
                     }
                 }
             }
@@ -97,6 +103,57 @@ struct SetupView: View {
             }
         }
         .tint(.mark)
+    }
+
+    /// Signing a fresh copy of the app on the iPhone, which renews it and updates it.
+    private var renewSection: some View {
+        Section {
+            if let account = updater.account {
+                LabeledContent("Apple ID", value: account)
+            } else {
+                TextField("Apple ID email", text: $email)
+                    .textContentType(.username).keyboardType(.emailAddress)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                SecureField("Password", text: $password).textContentType(.password)
+                Button("Sign in") {
+                    updater.login(email: email.trimmingCharacters(in: .whitespaces), password: password)
+                    password = ""
+                }
+                .disabled(email.isEmpty || password.isEmpty || updater.busy)
+            }
+            if updater.state == .needCode {
+                TextField("Code Apple sent to your devices", text: $code)
+                    .keyboardType(.numberPad).textContentType(.oneTimeCode)
+                HStack {
+                    Button("Send code") { updater.submit(code: code); code = "" }.disabled(code.count < 6)
+                    Spacer()
+                    Button("Cancel", role: .cancel) { updater.cancelCode() }
+                }
+            }
+            Button {
+                updater.run(link: sim.link)
+            } label: {
+                HStack {
+                    Text("Renew and update now")
+                    Spacer()
+                    if case .working = updater.state { ProgressView() }
+                }
+            }
+            .disabled(updater.account == nil || updater.busy || !Files.hasRemotePairing)
+            switch updater.state {
+            case .working(let text), .done(let text), .failed(let text):
+                Text(text).font(.footnote).foregroundStyle(.secondary)
+            default:
+                EmptyView()
+            }
+            if updater.account != nil && !updater.busy {
+                Button("Sign out of Apple ID", role: .destructive) { updater.logout() }
+            }
+        } header: {
+            Text("Renew without a Mac")
+        } footer: {
+            Text("Signs the latest Waypoint Go from GitHub with your Apple ID and installs it over this one. Needs internet and the WaypointGo tunnel on. Your password goes only to Apple and is not saved.")
+        }
     }
 
     /// Pairing with no Mac: the iPhone pairs with the app from Developer Mode settings (iOS 27).

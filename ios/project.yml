@@ -22,9 +22,9 @@ targets:
         WAYPOINT_BUILT: "0"   # build-ipa.sh sets this, for the update check
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
-        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/idevice $(SRCROOT)/Vendor/em_proxy
-        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Vendor/idevice $(SRCROOT)/Vendor/em_proxy
-        OTHER_LDFLAGS: "-lidevice_ffi -lem_proxy -lresolv -lc++"
+        SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/idevice $(SRCROOT)/Vendor/em_proxy $(SRCROOT)/Vendor/sign
+        LIBRARY_SEARCH_PATHS: $(SRCROOT)/Vendor/idevice $(SRCROOT)/Vendor/em_proxy $(SRCROOT)/Vendor/sign
+        OTHER_LDFLAGS: "-lidevice_ffi -lem_proxy -lwaypoint_sign -lresolv -lc++ -lz"
         ENABLE_BITCODE: NO
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         CODE_SIGNING_ALLOWED: NO
