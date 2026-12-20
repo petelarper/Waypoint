@@ -15,6 +15,7 @@ permissions:
 env:
   IDEVICE_COMMIT: 49e95846aede47a819177fcd51fcfbf92f1087a1    # github.com/jkcoxson/idevice (MIT)
   IMPACTOR_COMMIT: 2ba32ea43246bd4db0265eb3120d3c72e39f5b22   # github.com/claration/Impactor (MIT)
+  EMPROXY_COMMIT: f7104143278a907305103de848dadbb4189fa7ea    # github.com/jkcoxson/em_proxy (MIT)
 
 jobs:
   build:
@@ -34,11 +35,15 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ios/.build/idevice/target
+            ios/.build/em_proxy/target
             build/impactor/target
-          key: companion-${{ env.IDEVICE_COMMIT }}-${{ env.IMPACTOR_COMMIT }}
+          key: companion-${{ env.IDEVICE_COMMIT }}-${{ env.IMPACTOR_COMMIT }}-${{ env.EMPROXY_COMMIT }}
 
       - name: Build the idevice library for iPhone
         run: WORK="$PWD/ios/.build/idevice" ios/build-idevice.sh
+
+      - name: Build em_proxy (WireGuard loopback) for iPhone
+        run: WORK="$PWD/ios/.build/em_proxy" ios/build-emproxy.sh
 
       - name: Build WaypointGo.ipa
         run: |
@@ -82,7 +87,7 @@ jobs:
           gh release upload companion ios/WaypointGo.ipa plumesign-macos-arm64 --clobber
 
   # Opens Waypoint Go in the iOS Simulator and takes screenshots of each screen. Location
-  # simulation itself needs a real iPhone (LocalDevVPN and the pairing file), so it is not tested here.
+  # simulation itself needs a real iPhone (the loopback VPN and the pairing file), so it is not tested here.
   simulator:
     runs-on: macos-15
     timeout-minutes: 60
@@ -100,11 +105,13 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             ios/.build/idevice/target
-          key: companion-sim-${{ env.IDEVICE_COMMIT }}
+            ios/.build/em_proxy/target
+          key: companion-sim-${{ env.IDEVICE_COMMIT }}-${{ env.EMPROXY_COMMIT }}
 
       - name: Build for the Simulator
         run: |
           TARGET=aarch64-apple-ios-sim SDK=iphonesimulator WORK="$PWD/ios/.build/idevice" ios/build-idevice.sh
+          TARGET=aarch64-apple-ios-sim WORK="$PWD/ios/.build/em_proxy" ios/build-emproxy.sh
           brew install xcodegen
           cd ios && xcodegen generate
           xcodebuild -project WaypointGo.xcodeproj -scheme WaypointGo -configuration Debug \

@@ -49,7 +49,7 @@ Waypoint Go changes the iPhone's location from the iPhone itself, with no Mac ne
 
 1. In Waypoint, open **Settings → Waypoint Go for iPhone** and sign in with your Apple ID. The password goes only to Apple.
 2. Plug the iPhone in by USB and press **Install on iPhone**. Waypoint signs the app with your Apple ID, installs it and copies over the pairing file it needs.
-3. On the iPhone, install the free [LocalDevVPN](https://apps.apple.com/app/id6755608044) app and connect it. It loops a connection back to the phone, so Waypoint Go can reach the phone's developer services. Nothing leaves the phone.
+3. On the iPhone, install the free [WireGuard](https://apps.apple.com/app/id1441195209) app. In Waypoint Go, open Setup and tap **Add the WaypointGo tunnel to WireGuard**, then turn the tunnel on. It loops a connection back to the phone (em_proxy answers it inside Waypoint Go), so the app can reach the phone's developer services. Nothing leaves the phone. LocalDevVPN, which Apple removed from the App Store in December 2026, still works if it's installed.
 4. Open Waypoint Go, tap the map and press **Teleport**, or walk or drive to a place along real roads.
 
 With a free Apple ID the app stops opening after 7 days. Plug the phone in and press **Install on iPhone** again to renew it; saved places are kept. After the iPhone restarts, Waypoint Go mounts the developer image again by itself, which needs internet.

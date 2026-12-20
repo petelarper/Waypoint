@@ -25,13 +25,14 @@
 	<key>LSApplicationQueriesSchemes</key>
 	<array>
 		<string>localdevvpn</string>
+		<string>wireguard</string>
 	</array>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>Shows where your iPhone thinks it is on the map.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Keeps Waypoint Go running in the background so the simulated location holds when you switch apps. Nothing is sent anywhere.</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Waypoint Go connects to this iPhone's own developer services through LocalDevVPN.</string>
+	<string>Waypoint Go connects to this iPhone's own developer services through a loopback VPN.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

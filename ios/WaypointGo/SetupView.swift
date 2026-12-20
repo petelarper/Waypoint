@@ -9,9 +9,6 @@ struct SetupView: View {
     @State private var testing = false
     @State private var result = ""
 
-    static let localDevVPNStore = URL(string: "https://apps.apple.com/app/id6755608044")!
-    static let localDevVPNEnable = URL(string: "localdevvpn://enable")!
-
     var body: some View {
         NavigationStack {
             List {
@@ -27,16 +24,20 @@ struct SetupView: View {
                 }
 
                 Section {
-                    step(sim.vpnOn, "LocalDevVPN connected",
-                         "A free App Store app that loops a local connection back to this iPhone. Nothing leaves the phone.")
+                    step(sim.vpnOn, "Loopback VPN on",
+                         sim.vpnOn ? "This app can reach the iPhone's developer services." :
+                            "1. Get the free WireGuard app.\n2. Add the WaypointGo tunnel: tap below and choose WireGuard.\n3. Turn the tunnel on in WireGuard, then come back here.")
                     if !sim.vpnOn {
-                        Button("Turn on LocalDevVPN") {
-                            openURL(Self.localDevVPNEnable) { opened in
-                                if !opened { openURL(Self.localDevVPNStore) }
-                            }
+                        Link("Get WireGuard from the App Store", destination: Loopback.wireGuardStore)
+                        ShareLink(item: Loopback.configFile) {
+                            Text("Add the WaypointGo tunnel to WireGuard")
                         }
-                        Link("Get LocalDevVPN from the App Store", destination: Self.localDevVPNStore)
+                        Button("I use LocalDevVPN") {
+                            openURL(Loopback.localDevVPNEnable)
+                        }
                     }
+                } footer: {
+                    Text("The tunnel only loops a connection back to this iPhone. Nothing leaves the phone. Keep Waypoint Go open, or holding a location, while you use it.")
                 }
 
                 Section {

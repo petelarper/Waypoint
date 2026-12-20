@@ -4,6 +4,7 @@ set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
 cd "$HERE"
 [ -f Vendor/idevice/libidevice_ffi.a ] || ./build-idevice.sh
+[ -f Vendor/em_proxy/libem_proxy.a ] || ./build-emproxy.sh
 command -v xcodegen >/dev/null || brew install xcodegen
 xcodegen generate
 rm -rf .build/xcode Payload WaypointGo.ipa

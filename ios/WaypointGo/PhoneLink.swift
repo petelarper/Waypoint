@@ -1,6 +1,6 @@
 // The connection from this iPhone to its own developer services.
 //
-// LocalDevVPN (free on the App Store) makes 10.7.0.1 loop back to this iPhone, so the
+// The loopback VPN (WireGuard with em_proxy, see Loopback.swift) makes 10.7.0.1 loop back to this iPhone, so the
 // app can talk to the same location service Waypoint uses from the Mac. The pairing
 // file that the Mac copies into the app proves that we are allowed to.
 //
@@ -107,7 +107,7 @@ final class PhoneLink {
                 idevice_tcp_provider_new($0, pairing, label, &provider)
             }
         }
-        try check(error, "Reaching this iPhone (is LocalDevVPN on?)")
+        try check(error, "Reaching this iPhone (is the WaypointGo tunnel on in WireGuard?)")
         guard let provider else { throw PhoneError(message: "Could not reach this iPhone") }
         return provider
     }
@@ -119,7 +119,7 @@ final class PhoneLink {
         var proxy: OpaquePointer?
         let proxyError = core_device_proxy_connect(provider, &proxy)
         idevice_provider_free(provider)
-        try check(proxyError, "Opening the developer tunnel (is Developer Mode on and LocalDevVPN connected?)")
+        try check(proxyError, "Opening the developer tunnel (is Developer Mode on and the WaypointGo tunnel on in WireGuard?)")
 
         var rsdPort: UInt16 = 0
         var adapter: OpaquePointer?
@@ -224,7 +224,7 @@ final class PhoneLink {
     }
 }
 
-/// Whether a LocalDevVPN-style loopback tunnel looks connected, from this iPhone's network interfaces.
+/// Whether a loopback tunnel (WireGuard or LocalDevVPN) looks connected, from this iPhone's network interfaces.
 func loopbackVPNLooksOn() -> Bool {
     var list: UnsafeMutablePointer<ifaddrs>?
     guard getifaddrs(&list) == 0, let first = list else { return false }
