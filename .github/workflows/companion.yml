@@ -55,6 +55,7 @@ jobs:
           fi
           git -C build/impactor fetch -q --depth 1 origin "$IMPACTOR_COMMIT"
           git -C build/impactor checkout -q -f FETCH_HEAD
+          (cd build/impactor && python3 "$GITHUB_WORKSPACE/ios/patches/impactor.py")
           (cd build/impactor && cargo build --release -p plumesign --target aarch64-apple-darwin)
           cp build/impactor/target/aarch64-apple-darwin/release/plumesign plumesign-macos-arm64
           codesign --force --sign - plumesign-macos-arm64

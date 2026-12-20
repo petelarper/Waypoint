@@ -180,6 +180,7 @@ SIGNED_DAYS = 7                      # how long a free Apple ID's signature last
 companion = {"state": "idle", "step": "", "error": "", "need": "", "installed": None}
 companion_lock = threading.Lock()
 companion_code = []                  # the 2FA code, handed from the window to the sign-in
+plume_fresh = False                  # plumesign downloaded since this launch
 
 
 def companion_status():
@@ -226,11 +227,18 @@ def fetch_companion(name, executable=False):
     return path
 
 
-def plume(args, password=None):
+def plume(args, password=None, failed="Signing failed"):
     """Run plumesign, answering its password and two-factor prompts. Returns its output."""
+    global plume_fresh
     tool = COMPANION / "plumesign-macos-arm64"
-    if not tool.is_file():
-        tool = fetch_companion("plumesign-macos-arm64", executable=True)
+    if not plume_fresh or not tool.is_file():
+        # once per launch, so fixes to plumesign reach installed apps
+        try:
+            tool = fetch_companion("plumesign-macos-arm64", executable=True)
+            plume_fresh = True
+        except Exception:
+            if not tool.is_file():
+                raise
     env = dict(child_env(), XDG_CONFIG_HOME=str(COMPANION), RUST_LOG="info", NO_COLOR="1")
     p = subprocess.Popen([str(tool)] + args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, bufsize=1, env=env)
@@ -265,13 +273,13 @@ def plume(args, password=None):
             p.kill()
     if p.returncode != 0:
         detail = "\n".join(l for l in lines[-6:] if l.strip())
-        raise RuntimeError("Signing failed:\n" + detail)
+        raise RuntimeError(failed + ":\n" + detail)
     return lines
 
 
 def companion_login(email, password):
     companion.update(step="Signing in to Apple…")
-    plume(["account", "login", "-u", email], password=password)
+    plume(["account", "login", "-u", email], password=password, failed="Apple sign-in failed")
 
 
 def companion_logout():
@@ -380,8 +388,6 @@ def companion_install():
         raise RuntimeError("Sign in with your Apple ID first")
     companion.update(step="Downloading Waypoint Go…")
     ipa = fetch_companion("WaypointGo.ipa")
-    if not (COMPANION / "plumesign-macos-arm64").is_file():
-        fetch_companion("plumesign-macos-arm64", executable=True)
     companion.update(step="Signing with your Apple ID…")
     plume(["sign", "--package", str(ipa), "--apple-id", "--register-and-install", "--udid", udid])
     s = load()
