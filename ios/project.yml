@@ -11,12 +11,12 @@ targets:
     sources:
       - path: WaypointGo
       - path: Assets.xcassets
-    info:
-      path: WaypointGo/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: local.waypoint.go
         PRODUCT_NAME: WaypointGo
+        INFOPLIST_FILE: WaypointGo/Info.plist
+        GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1"

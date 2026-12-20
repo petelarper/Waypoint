@@ -150,6 +150,8 @@ struct ContentView: View {
                 }
             }
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.8)
         .disabled(sim.busy)
         .overlay { if sim.busy { ProgressView() } }
         .padding()
