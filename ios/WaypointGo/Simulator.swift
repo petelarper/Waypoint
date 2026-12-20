@@ -55,13 +55,6 @@ struct Route {
 
 @MainActor
 final class Simulator: ObservableObject {
-    enum Travel: String, CaseIterable, Identifiable {
-        case walking = "Walk", driving = "Drive"
-        var id: String { rawValue }
-        var transport: MKDirectionsTransportType { self == .walking ? .walking : .automobile }
-        var defaultSpeed: Double { self == .walking ? 5 : 50 }
-    }
-
     @Published private(set) var held: CLLocationCoordinate2D?
     @Published private(set) var route: Route?
     @Published private(set) var busy = false
@@ -100,29 +93,32 @@ final class Simulator: ObservableObject {
         await start { self.held = point; self.route = nil }
     }
 
-    func travel(to destination: CLLocationCoordinate2D, from origin: CLLocationCoordinate2D?, by mode: Travel) async {
-        guard let origin = origin ?? target else {
-            error = "Teleport somewhere first, so the route has a starting point."
+    /// Moves from the current location to `destination`, along roads if asked
+    /// (Apple Maps walking directions below 25 km/h, driving above).
+    func travel(to destination: CLLocationCoordinate2D, followRoads: Bool) async {
+        guard let origin = target else {
+            error = "Set a location first, so the route has a starting point."
             return
         }
         busy = true
-        defer { busy = false }
-        let request = MKDirections.Request()
-        request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
-        request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
-        request.transportType = mode.transport
         var points = [origin, destination]
-        do {
-            if let found = try await MKDirections(request: request).calculate().routes.first {
-                let polyline = found.polyline
-                var coordinates = [CLLocationCoordinate2D](repeating: .init(), count: polyline.pointCount)
-                polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: polyline.pointCount))
-                if coordinates.count > 1 { points = coordinates }
+        if followRoads {
+            let request = MKDirections.Request()
+            request.source = MKMapItem(placemark: MKPlacemark(coordinate: origin))
+            request.destination = MKMapItem(placemark: MKPlacemark(coordinate: destination))
+            request.transportType = speed > 25 ? .automobile : .walking
+            do {
+                if let found = try await MKDirections(request: request).calculate().routes.first {
+                    let polyline = found.polyline
+                    var coordinates = [CLLocationCoordinate2D](repeating: .init(), count: polyline.pointCount)
+                    polyline.getCoordinates(&coordinates, range: NSRange(location: 0, length: polyline.pointCount))
+                    if coordinates.count > 1 { points = coordinates }
+                }
+            } catch {
+                notice = "No road route found, so going in a straight line."
             }
-        } catch {
-            notice = "No route found, so going in a straight line."
         }
-        if speed <= 0 { speed = mode.defaultSpeed }
+        busy = false
         let route = Route(points: points, speed: speed)
         await start { self.route = route; self.held = nil }
     }

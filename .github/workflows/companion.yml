@@ -123,7 +123,7 @@ jobs:
           xcrun simctl privacy "$DEVICE" grant location-always local.waypoint.go || true
           xcrun simctl location "$DEVICE" set 48.8566,2.3522 || true
           mkdir -p screenshots
-          for screen in first map search places setup; do
+          for screen in first map route search places setup; do
             xcrun simctl terminate "$DEVICE" local.waypoint.go || true
             if [ "$screen" = first ]; then
               xcrun simctl launch "$DEVICE" local.waypoint.go

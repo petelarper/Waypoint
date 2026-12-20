@@ -41,7 +41,7 @@ struct SetupView: View {
 
                 Section {
                     step(true, "Developer Mode",
-                         "Needed for this app to open at all, so it is already on. Settings > Privacy & Security > Developer Mode.")
+                         "Already on, or this app could not open.")
                     step(Files.hasDeveloperImage, "Developer image saved",
                          Files.hasDeveloperImage ? "The app can mount it again by itself after a restart (needs internet)."
                                                  : "Waypoint on the Mac copies it here. Until then, connect to the Mac after each restart.")
@@ -70,13 +70,15 @@ struct SetupView: View {
                 }
             }
             .navigationTitle("Setup")
-            .toolbar { Button("Done") { dismiss() } }
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar { Button("Done") { dismiss() }.fontWeight(.semibold) }
             .refreshable { sim.refreshSetup() }
             .onAppear { sim.refreshSetup() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .data]) { picked in
                 importPairing(picked)
             }
         }
+        .tint(.mark)
     }
 
     private func step(_ done: Bool, _ title: String, _ detail: String) -> some View {
@@ -87,7 +89,7 @@ struct SetupView: View {
             }
         } icon: {
             Image(systemName: done ? "checkmark.circle.fill" : "circle")
-                .foregroundStyle(done ? .green : .secondary)
+                .foregroundStyle(done ? Color.okGreen : Color.secondary)
         }
     }
 
