@@ -178,7 +178,7 @@ final class PhoneLink {
         defer { image_mounter_free(mounter) }
 
         var images: UnsafeMutablePointer<plist_t?>?
-        var count = 0
+        var count: UInt = 0
         try check(image_mounter_copy_devices(mounter, &images, &count), "Checking the developer image")
         if let images { idevice_plist_array_free(images, count) }
         if count > 0 { return false }
@@ -212,9 +212,9 @@ final class PhoneLink {
                 manifest.withUnsafeBytes { manifestBytes in
                     image_mounter_mount_personalized(
                         mounter, provider,
-                        imageBytes.bindMemory(to: UInt8.self).baseAddress, image.count,
-                        trustBytes.bindMemory(to: UInt8.self).baseAddress, trustcache.count,
-                        manifestBytes.bindMemory(to: UInt8.self).baseAddress, manifest.count,
+                        imageBytes.bindMemory(to: UInt8.self).baseAddress, UInt(image.count),
+                        trustBytes.bindMemory(to: UInt8.self).baseAddress, UInt(trustcache.count),
+                        manifestBytes.bindMemory(to: UInt8.self).baseAddress, UInt(manifest.count),
                         nil, chipID)
                 }
             }
