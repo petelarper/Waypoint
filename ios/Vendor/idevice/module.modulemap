@@ -1,0 +1,4 @@
+module IDevice [system] {
+  header "idevice.h"
+  export *
+}

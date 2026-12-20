@@ -111,6 +111,15 @@
   #frame { display:block; margin:0 auto; max-width:100%; max-height:calc(100vh - 96px); border-radius:22px; animation:fade .4s both; }
   #frame:not([src]) { visibility:hidden; }
   #fps { font-size:11px; color:var(--soft); margin-bottom:8px; font-variant-numeric:tabular-nums; }
+  #goPanel { top:16px; right:16px; width:340px; max-height:calc(100vh - 32px); overflow:auto; padding:18px; border-radius:20px; }
+  #goPanel p, #goPanel li { font-size:12px; color:var(--soft); }
+  #goPanel ol { margin:6px 0 0; padding-left:18px; }
+  #goPanel ol li { display:list-item; padding:2px 0; animation:none; }
+  #goPanel ol li:hover { background:none; }
+  #goPanel form { margin:8px 0; }
+  #goPanel form input { margin-bottom:6px; }
+  #goState { margin:10px 0 0; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+  #goState.bad { color:var(--mark); }
   @media (prefers-reduced-motion: reduce) { * { animation:none !important; transition:none !important; } }
 </style>
 </head>
@@ -161,6 +170,7 @@
       <summary>Settings</summary>
       <div>
         <button id="reconnect" class="link">Reconnect phone</button>
+        <div><button id="goOpen" class="link">Waypoint Go for iPhone…</button></div>
         <div id="folder"></div>
         <button id="change" class="link">Change save folder</button>
         <div id="about"><span id="version"></span> &nbsp;<button id="update" class="link">Install update</button></div>
@@ -181,6 +191,33 @@
   </div>
 </div>
 <div id="screenPanel" class="glass" hidden><div id="fps">Connecting...</div><img id="frame" alt="iPhone screen"></div>
+<div id="goPanel" class="glass" hidden role="dialog" aria-labelledby="goTitle">
+  <header><h1 id="goTitle">Waypoint Go for iPhone</h1><button id="goClose" class="link" aria-label="Close">Close</button></header>
+  <p>An app that changes the iPhone's location by itself, with no Mac nearby. Install it once over USB; it is signed with your own Apple ID.</p>
+  <h2>1. Apple ID</h2>
+  <div id="goAccount" hidden><span id="goEmail"></span> &nbsp;<button id="goLogout" class="link">Sign out</button></div>
+  <form id="goLogin">
+    <input id="goUser" type="email" placeholder="Apple ID email" autocomplete="username" aria-label="Apple ID email">
+    <input id="goPass" type="password" placeholder="Password" autocomplete="current-password" aria-label="Apple ID password">
+    <button>Sign in</button>
+  </form>
+  <form id="goCode" hidden>
+    <input id="goCodeIn" inputmode="numeric" placeholder="6-digit code" aria-label="Two-factor code" autocomplete="one-time-code">
+    <button>Send code</button>
+  </form>
+  <p id="goNote">The password goes only to Apple and is not saved. A free Apple ID works, but the app stops opening after 7 days until you install it again here.</p>
+  <h2>2. Install</h2>
+  <button id="goInstall" class="primary">Install on iPhone</button>
+  <p id="goExpires"></p>
+  <button id="goSend" class="link">Copy the pairing file again</button>
+  <h2>3. On the iPhone</h2>
+  <ol>
+    <li>Turn on Developer Mode if asked (Settings &gt; Privacy &amp; Security).</li>
+    <li>Install the free LocalDevVPN app from the App Store and connect it.</li>
+    <li>Open Waypoint Go, tap the map and press Teleport.</li>
+  </ol>
+  <div id="goState" role="status"></div>
+</div>
 <script>
 const $ = id => document.getElementById(id);
 let fadeTimer;
@@ -501,6 +538,59 @@ $('live').onclick = async () => {
     await new Promise(done => setTimeout(done, 30));
   }
 };
+
+// ---- Waypoint Go (iPhone app) ----
+let goTimer = null;
+async function goRefresh() {
+  let c;
+  try { c = await api('/companion'); } catch (e) { return; }
+  $('goAccount').hidden = !c.account;
+  $('goLogin').hidden = !!c.account || c.state === 'working';
+  $('goEmail').textContent = c.account ? 'Signed in as ' + c.account : '';
+  $('goCode').hidden = c.need !== 'code';
+  $('goNote').hidden = $('goLogin').hidden;
+  const working = c.state === 'working';
+  $('goInstall').disabled = working || !c.account;
+  $('goSend').disabled = $('goLogout').disabled = working;
+  $('goInstall').textContent = c.signed ? 'Install again (renews 7 days)' : 'Install on iPhone';
+  $('goExpires').textContent = c.expires ? 'Signed until ' + new Date(c.expires * 1000).toLocaleString() + '.' : '';
+  const st = $('goState');
+  st.classList.toggle('bad', c.state === 'error');
+  st.textContent = working ? (c.step || 'Working...') : c.state === 'error' ? c.error :
+    c.state === 'done' ? 'Done. Open Waypoint Go on the iPhone.' : '';
+}
+function goShow(on) {
+  $('goPanel').hidden = !on;
+  clearInterval(goTimer);
+  if (on) {
+    if (live) $('live').click();
+    goRefresh(); goTimer = setInterval(goRefresh, 1000);
+    api('/companion/check', {}).catch(() => {});
+  }
+}
+async function goDo(path, body) {
+  try { await api(path, body || {}); } catch (e) { $('goState').textContent = e.message; $('goState').classList.add('bad'); }
+  goRefresh();
+}
+$('goOpen').onclick = () => goShow(true);
+$('goClose').onclick = () => goShow(false);
+$('goLogin').onsubmit = e => {
+  e.preventDefault();
+  const email = $('goUser').value.trim(), password = $('goPass').value;
+  if (!email || !password) return;
+  $('goPass').value = '';
+  goDo('/companion/login', { email, password });
+};
+$('goCode').onsubmit = e => {
+  e.preventDefault();
+  const code = $('goCodeIn').value.trim();
+  if (!code) return;
+  $('goCodeIn').value = '';
+  goDo('/companion/code', { code });
+};
+$('goLogout').onclick = () => goDo('/companion/logout');
+$('goInstall').onclick = () => goDo('/companion/install');
+$('goSend').onclick = () => goDo('/companion/send');
 
 readout(40.7128, -74.006);
 say('Click the map to drop a pin.');

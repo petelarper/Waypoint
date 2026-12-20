@@ -166,6 +166,253 @@ def screenshot():
     return str(path)
 
 
+# ---- iPhone app (Waypoint Go) ----
+# Waypoint Go runs on the iPhone by itself. It is installed once over USB, signed with the
+# user's own Apple ID by plumesign (github.com/claration/Impactor, MIT), and then this Mac
+# copies in the pairing file and developer image it needs. Both downloads are built from
+# pinned sources by .github/workflows/companion.yml and published to the "companion" release.
+
+COMPANION_URL = os.environ.get("WAYPOINT_COMPANION_URL",
+                               "https://github.com/%s/releases/download/companion/" % REPO)
+COMPANION_ID = "local.waypoint.go"   # a free Apple ID adds ".<team id>" when it signs
+COMPANION = DATA / "companion"
+SIGNED_DAYS = 7                      # how long a free Apple ID's signature lasts
+companion = {"state": "idle", "step": "", "error": "", "need": "", "installed": None}
+companion_lock = threading.Lock()
+companion_code = []                  # the 2FA code, handed from the window to the sign-in
+
+
+def companion_status():
+    s = load()
+    signed = s.get("companion_signed")
+    return dict(companion, account=apple_id(), signed=signed,
+                expires=signed + SIGNED_DAYS * 86400 if signed else None)
+
+
+def apple_id():
+    """The Apple ID plumesign is signed in with, if any."""
+    try:
+        return json.loads((COMPANION / "PlumeImpactor" / "accounts.json").read_text()).get("selected_account")
+    except (OSError, ValueError, AttributeError):
+        return None
+
+
+def companion_task(work, *args):
+    """Run one install or sign-in at a time, reporting progress through companion."""
+    if not companion_lock.acquire(blocking=False):
+        raise RuntimeError("Waypoint is already busy with the iPhone app")
+
+    def go():
+        try:
+            companion.update(state="working", error="", need="", step="")
+            work(*args)
+            companion.update(state="done", step="")
+        except Exception as e:
+            companion.update(state="error", error=str(e) or type(e).__name__, need="", step="")
+        finally:
+            companion_lock.release()
+    threading.Thread(target=go, daemon=True).start()
+
+
+def fetch_companion(name, executable=False):
+    COMPANION.mkdir(parents=True, exist_ok=True)
+    data = download(COMPANION_URL + name, limit=150000000, timeout=180)
+    path = COMPANION / name
+    tmp = path.with_suffix(".part")
+    tmp.write_bytes(data)
+    if executable:
+        tmp.chmod(0o755)
+    tmp.replace(path)
+    return path
+
+
+def plume(args, password=None):
+    """Run plumesign, answering its password and two-factor prompts. Returns its output."""
+    tool = COMPANION / "plumesign-macos-arm64"
+    if not tool.is_file():
+        tool = fetch_companion("plumesign-macos-arm64", executable=True)
+    env = dict(child_env(), XDG_CONFIG_HOME=str(COMPANION), RUST_LOG="info", NO_COLOR="1")
+    p = subprocess.Popen([str(tool)] + args, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, bufsize=1, env=env)
+    lines = []
+    try:
+        if password is not None:
+            p.stdin.write(password + "\n")
+            p.stdin.flush()
+        for line in p.stdout:
+            lines.append(line.rstrip())
+            low = line.lower()
+            if "2fa" in low or "code sent" in low or "enter the code" in low:
+                companion_code.clear()
+                companion.update(need="code", step="Enter the code Apple sent to your devices")
+                for _ in range(600):   # five minutes
+                    if companion_code:
+                        break
+                    time.sleep(0.5)
+                if not companion_code:
+                    p.kill()
+                    raise RuntimeError("No code was entered, so the sign-in stopped")
+                companion.update(need="", step="Checking the code…")
+                p.stdin.write(companion_code.pop() + "\n")
+                p.stdin.flush()
+            elif "installation progress" in low or "installing to device" in low:
+                companion.update(step="Installing on the iPhone…")
+            elif "registering" in low:
+                companion.update(step="Registering the iPhone with your Apple ID…")
+        p.wait(timeout=600)
+    finally:
+        if p.poll() is None:
+            p.kill()
+    if p.returncode != 0:
+        detail = "\n".join(l for l in lines[-6:] if l.strip())
+        raise RuntimeError("Signing failed:\n" + detail)
+    return lines
+
+
+def companion_login(email, password):
+    companion.update(step="Signing in to Apple…")
+    plume(["account", "login", "-u", email], password=password)
+
+
+def companion_logout():
+    plume(["account", "logout"])
+
+
+def usb_phone():
+    """UDID of the iPhone plugged in by USB (installing needs a cable)."""
+    async def find():
+        from pymobiledevice3.usbmux import list_devices
+        found = [d for d in await list_devices() if d.connection_type == "USB"]
+        return [d.serial for d in found]
+    try:
+        serials = asyncio_run(find(), 15)
+    except Exception as e:
+        print("Could not list USB devices:", e)
+        serials = []
+    if UDID and UDID in serials:
+        return UDID
+    if not serials:
+        raise RuntimeError("Plug the iPhone into this Mac with a cable, unlock it and tap Trust.")
+    return serials[0]
+
+
+def asyncio_run(coro, timeout=600):
+    import asyncio
+    return asyncio.run_coroutine_threadsafe(coro, device._loop).result(timeout)
+
+
+def developer_image_files():
+    """The personalised developer disk image that Waypoint mounts, for the iPhone to keep a copy."""
+    try:
+        from pymobiledevice3.services.mobile_image_mounter import fetch_personalized_ddi
+        image, manifest, trustcache = fetch_personalized_ddi()
+    except ImportError:
+        folder = Path.home() / ".pymobiledevice3" / "Xcode_iOS_DDI_Personalized"
+        image, manifest, trustcache = (folder / "Image.dmg", folder / "BuildManifest.plist",
+                                       folder / "Image.trustcache")
+    return {"Image.dmg": image, "BuildManifest.plist": manifest, "Image.trustcache": trustcache}
+
+
+async def _companion_app(lockdown):
+    from pymobiledevice3.services.installation_proxy import InstallationProxyService
+    async with InstallationProxyService(lockdown=lockdown) as proxy:
+        apps = await proxy.get_apps(application_type="User")
+    found = [(app.get("CFBundleShortVersionString", ""), bundle) for bundle, app in apps.items()
+             if bundle == COMPANION_ID or bundle.startswith(COMPANION_ID + ".")]
+    return found[0][1] if found else None
+
+
+async def _send_to_phone(udid):
+    """Copy the pairing file and developer image into Waypoint Go's Documents folder."""
+    import plistlib
+    from pymobiledevice3.lockdown import create_using_usbmux
+    from pymobiledevice3.services.house_arrest import HouseArrestService
+    lockdown = await create_using_usbmux(serial=udid)
+    try:
+        bundle = await _companion_app(lockdown)
+        if not bundle:
+            raise RuntimeError("Waypoint Go is not on the iPhone. Press Install on iPhone.")
+        record = dict(lockdown.pair_record or {})
+        if not record.get("HostPrivateKey"):
+            raise RuntimeError("This Mac has no pairing record for the iPhone. Unplug it, plug it in and tap Trust.")
+        record["UDID"] = udid
+        # The app reaches the iPhone over a network connection, which needs this switched on.
+        try:
+            await lockdown.set_value(True, domain="com.apple.mobile.wireless_lockdown", key="EnableWifiDebugging")
+        except Exception as e:
+            print("Could not enable network debugging:", e)
+        async with await HouseArrestService.create(lockdown, bundle, documents_only=True) as afc:
+            await afc.set_file_contents("/Documents/pairingFile.plist", plistlib.dumps(record))
+            try:
+                files = developer_image_files()
+            except Exception as e:
+                print("No developer image to copy:", e)
+                files = {}
+            if files and all(Path(p).is_file() for p in files.values()):
+                companion.update(step="Copying the developer image…")
+                await afc.makedirs("/Documents/DDI")
+                for name, path in files.items():
+                    await afc.set_file_contents("/Documents/DDI/" + name, Path(path).read_bytes())
+        return bundle
+    finally:
+        await lockdown.close()
+
+
+async def _check_installed(udid):
+    from pymobiledevice3.lockdown import create_using_usbmux
+    lockdown = await create_using_usbmux(serial=udid)
+    try:
+        return await _companion_app(lockdown)
+    finally:
+        await lockdown.close()
+
+
+def companion_check():
+    try:
+        companion["installed"] = bool(asyncio_run(_check_installed(usb_phone()), 30))
+    except Exception:
+        companion["installed"] = None   # unknown: no cable
+
+
+def companion_install():
+    udid = usb_phone()
+    if not apple_id():
+        raise RuntimeError("Sign in with your Apple ID first")
+    companion.update(step="Downloading Waypoint Go…")
+    ipa = fetch_companion("WaypointGo.ipa")
+    if not (COMPANION / "plumesign-macos-arm64").is_file():
+        fetch_companion("plumesign-macos-arm64", executable=True)
+    companion.update(step="Signing with your Apple ID…")
+    plume(["sign", "--package", str(ipa), "--apple-id", "--register-and-install", "--udid", udid])
+    s = load()
+    s["companion_signed"] = time.time()
+    save(s)
+    companion.update(step="Copying the pairing file…", installed=True)
+    asyncio_run(_send_to_phone(udid))
+
+
+def companion_send():
+    companion.update(step="Copying the pairing file…")
+    asyncio_run(_send_to_phone(usb_phone()))
+
+
+def companion_action(path, body):
+    if path == "/companion/login":
+        companion_task(companion_login, str(body["email"]).strip(), str(body["password"]))
+    elif path == "/companion/code":
+        companion_code[:] = [str(body["code"]).strip()]
+    elif path == "/companion/install":
+        companion_task(companion_install)
+    elif path == "/companion/send":
+        companion_task(companion_send)
+    elif path == "/companion/logout":
+        companion_task(companion_logout)
+    elif path == "/companion/check":
+        companion_check()
+    else:
+        raise ValueError("Unknown request")
+
+
 def action(path, body):
     if path == "/set":
         phone.set_point(point(body["point"]))
@@ -340,6 +587,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.reply(200, phone.info(found["udid"]))
             if self.path == "/screen":
                 return self.reply(200, phone.grab(), "image/png")
+            if self.path == "/companion":
+                return self.reply(200, companion_status())
         except Exception as e:
             return self.reply(500, {"error": explain(e)})
         self.reply(404, {"error": "not found"})
@@ -357,7 +606,9 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(raw or b"{}")
             if self.path == "/screenshot":
                 return self.reply(200, {"path": screenshot()})
-            if self.path in ("/pause", "/resume", "/speed"):
+            if self.path.startswith("/companion/"):
+                companion_action(self.path, body)
+            elif self.path in ("/pause", "/resume", "/speed"):
                 action(self.path, body)
             else:
                 with lock:
