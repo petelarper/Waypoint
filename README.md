@@ -43,6 +43,19 @@ Waypoint works with iOS 17 or newer. No jailbreak needed.
 
 ![Waypoint running a route in dark mode](docs/dark.png)
 
+## Waypoint Go: the iPhone app
+
+Waypoint Go changes the iPhone's location from the iPhone itself, with no Mac nearby. It needs iOS 17.4 or newer and Developer Mode.
+
+1. In Waypoint, open **Settings → Waypoint Go for iPhone** and sign in with your Apple ID. The password goes only to Apple.
+2. Plug the iPhone in by USB and press **Install on iPhone**. Waypoint signs the app with your Apple ID, installs it and copies over the pairing file it needs.
+3. On the iPhone, install the free [LocalDevVPN](https://apps.apple.com/app/id6755608044) app and connect it. It loops a connection back to the phone, so Waypoint Go can reach the phone's developer services. Nothing leaves the phone.
+4. Open Waypoint Go, tap the map and press **Teleport**, or walk or drive to a place along real roads.
+
+With a free Apple ID the app stops opening after 7 days. Plug the phone in and press **Install on iPhone** again to renew it; saved places are kept. After the iPhone restarts, Waypoint Go mounts the developer image again by itself, which needs internet.
+
+Signing uses [plumesign](https://github.com/claration/Impactor), which may ask a public anisette server (`mac-ani.jkcoxson.com`) for the device details Apple's sign-in expects. Your password is not sent there.
+
 ## Good to know
 
 - Press **Restore real location** before unplugging or walking away with your phone.
@@ -80,6 +93,8 @@ Restore your real location, quit Waypoint, then delete `Waypoint.app` and `~/Lib
 | `build.command` | Builds `Waypoint.app` and a DMG on your own Mac |
 | `install.sh` | The one-line installer |
 | `.github/workflows/release.yml` | Builds, checks and publishes `Waypoint.dmg` |
+| `ios/` | Waypoint Go, the iPhone app (SwiftUI, built with `ios/build-ipa.sh`) |
+| `.github/workflows/companion.yml` | Builds `WaypointGo.ipa` and `plumesign`, published to the `companion` release |
 | `start.command` | Runs in the browser without building |
 
-Built on [pymobiledevice3](https://github.com/doronz88/pymobiledevice3), [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright).
+Built on [pymobiledevice3](https://github.com/doronz88/pymobiledevice3), [idevice](https://github.com/jkcoxson/idevice), [Impactor](https://github.com/claration/Impactor), [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright).

@@ -1,0 +1,81 @@
+# Builds Waypoint Go (the iPhone app) and plumesign (the tool Waypoint uses to sign it with
+# your Apple ID) from pinned sources. On main, they are published to the "companion" release,
+# which the Mac app downloads from. That release is a pre-release, so it never replaces
+# the latest Waypoint.dmg release that the installer uses.
+name: Companion
+
+on:
+  push:
+    paths: [ios/**, .github/workflows/companion.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  IDEVICE_COMMIT: 49e95846aede47a819177fcd51fcfbf92f1087a1    # github.com/jkcoxson/idevice (MIT)
+  IMPACTOR_COMMIT: 2ba32ea43246bd4db0265eb3120d3c72e39f5b22   # github.com/claration/Impactor (MIT)
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust targets
+        run: |
+          rustup update stable
+          rustup target add aarch64-apple-ios aarch64-apple-darwin
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ios/.build/idevice/target
+            build/impactor/target
+          key: companion-${{ env.IDEVICE_COMMIT }}-${{ env.IMPACTOR_COMMIT }}
+
+      - name: Build the idevice library for iPhone
+        run: WORK="$PWD/ios/.build/idevice" ios/build-idevice.sh
+
+      - name: Build WaypointGo.ipa
+        run: |
+          brew install xcodegen
+          ios/build-ipa.sh
+          unzip -l ios/WaypointGo.ipa | tail -3
+
+      - name: Build plumesign for Apple silicon Macs
+        run: |
+          mkdir -p build/impactor
+          if [ ! -d build/impactor/.git ]; then
+            git -C build/impactor init -q
+            git -C build/impactor remote add origin https://github.com/claration/Impactor
+          fi
+          git -C build/impactor fetch -q --depth 1 origin "$IMPACTOR_COMMIT"
+          git -C build/impactor checkout -q -f FETCH_HEAD
+          (cd build/impactor && cargo build --release -p plumesign --target aarch64-apple-darwin)
+          cp build/impactor/target/aarch64-apple-darwin/release/plumesign plumesign-macos-arm64
+          codesign --force --sign - plumesign-macos-arm64
+          ./plumesign-macos-arm64 --help | head -5
+          ls -lh plumesign-macos-arm64
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: waypoint-go
+          path: |
+            ios/WaypointGo.ipa
+            plumesign-macos-arm64
+
+      - name: Publish to the companion release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view companion >/dev/null 2>&1; then
+            gh release create companion --prerelease --latest=false --target "$GITHUB_SHA" \
+              --title "Waypoint Go (iPhone app)" \
+              --notes "Downloaded by Waypoint on the Mac when you press Install on iPhone. Not for installing by hand."
+          fi
+          gh release upload companion ios/WaypointGo.ipa plumesign-macos-arm64 --clobber
