@@ -48,9 +48,11 @@ Waypoint works with iOS 17 or newer. No jailbreak needed.
 Waypoint Go changes the iPhone's location from the iPhone itself, with no Mac nearby. It needs iOS 17.4 or newer and Developer Mode.
 
 1. In Waypoint, open **Settings → Waypoint Go for iPhone** and sign in with your Apple ID. The password goes only to Apple.
-2. Plug the iPhone in by USB and press **Install on iPhone**. Waypoint signs the app with your Apple ID, installs it and copies over the pairing file it needs.
+2. Plug the iPhone in by USB and press **Install on iPhone**. Waypoint signs the app with your Apple ID, installs it and copies over the pairing files it needs (it may ask you to tap Trust on the iPhone).
 3. On the iPhone, install the free [WireGuard](https://apps.apple.com/app/id1441195209) app. In Waypoint Go, open Setup and tap **Add the WaypointGo tunnel to WireGuard**, then turn the tunnel on. It loops a connection back to the phone (em_proxy answers it inside Waypoint Go), so the app can reach the phone's developer services. Nothing leaves the phone. LocalDevVPN, which Apple removed from the App Store in December 2026, still works if it's installed.
 4. Open Waypoint Go, tap the map and press **Teleport**, or walk or drive to a place along real roads.
+
+Waypoint Go talks to the phone through the same encrypted developer tunnel Xcode uses (Apple's remote pairing), made with [idevice](https://github.com/jkcoxson/idevice). If the app says *Broken pipe* or asks for the newer pairing file, plug the phone in and press **Copy pairing file again**. On iOS 27 you can pair without the Mac: in Waypoint Go's Setup tap **Pair on this iPhone**, then in Settings → Privacy & Security → Developer Mode tap **Pair with Waypoint Go**. Waypoint Go also tells you when a newer build is on GitHub.
 
 With a free Apple ID the app stops opening after 7 days. Plug the phone in and press **Install on iPhone** again to renew it; saved places are kept. After the iPhone restarts, Waypoint Go mounts the developer image again by itself, which needs internet.
 
@@ -94,7 +96,7 @@ Restore your real location, quit Waypoint, then delete `Waypoint.app` and `~/Lib
 | `install.sh` | The one-line installer |
 | `.github/workflows/release.yml` | Builds, checks and publishes `Waypoint.dmg` |
 | `ios/` | Waypoint Go, the iPhone app (SwiftUI, built with `ios/build-ipa.sh`) |
-| `.github/workflows/companion.yml` | Builds `WaypointGo.ipa` and `plumesign`, published to the `companion` release |
+| `.github/workflows/companion.yml` | Builds `WaypointGo.ipa`, `plumesign` and `idevice-tools`, published to the `companion` release |
 | `start.command` | Runs in the browser without building |
 
 Built on [pymobiledevice3](https://github.com/doronz88/pymobiledevice3), [idevice](https://github.com/jkcoxson/idevice), [Impactor](https://github.com/claration/Impactor), [Leaflet](https://leafletjs.com) and [OpenStreetMap](https://www.openstreetmap.org/copyright).

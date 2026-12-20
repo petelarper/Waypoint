@@ -44,6 +44,11 @@ struct ContentView: View {
             sim.refreshSetup()
             if !demo() && !sim.hasPairing { showSetup = true }
         }
+        .task {
+            if await UpdateCheck.newer() != nil {
+                sim.notice = "A newer Waypoint Go is ready. Install it from Waypoint on your Mac."
+            }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { sim.refreshSetup() }
         }

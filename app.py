@@ -181,6 +181,7 @@ companion = {"state": "idle", "step": "", "error": "", "need": "", "installed": 
 companion_lock = threading.Lock()
 companion_code = []                  # the 2FA code, handed from the window to the sign-in
 plume_fresh = False                  # plumesign downloaded since this launch
+idevice_tools_fresh = [False]        # idevice-tools downloaded since this launch
 
 
 def companion_status():
@@ -330,8 +331,33 @@ async def _companion_app(lockdown):
     return found[0][1] if found else None
 
 
-async def _send_to_phone(udid):
-    """Copy the pairing file and developer image into Waypoint Go's Documents folder."""
+def remote_pairing_file(udid):
+    """A remote pairing file for Waypoint Go, made over USB by idevice-tools (MIT, built by the
+    companion workflow). Recent iOS refuses the older lockdown pairing over the app's loopback
+    VPN, so the app opens Apple's remote pairing tunnel with this instead. Returns its bytes."""
+    import tempfile
+    tool = COMPANION / "idevice-tools-macos-arm64"
+    if not idevice_tools_fresh[0] or not tool.is_file():
+        try:
+            tool = fetch_companion("idevice-tools-macos-arm64", executable=True)
+            idevice_tools_fresh[0] = True
+        except Exception:
+            if not tool.is_file():
+                raise
+    with tempfile.TemporaryDirectory() as folder:
+        out = Path(folder) / "rpPairingFile.plist"
+        p = subprocess.run([str(tool), "--udid", udid, "rppairing", "pair", "WaypointGo", str(out)],
+                           capture_output=True, text=True, timeout=120, env=child_env())
+        log = (p.stdout + p.stderr).strip()
+        if "Paired!" not in log or not out.is_file():
+            lines = [l for l in log.splitlines() if l.strip() and "Connecting" not in l][-3:]
+            raise RuntimeError("Pairing Waypoint Go with the iPhone failed. Unlock the iPhone, tap Trust if it asks, "
+                               "and try again." + ("\n" + "\n".join(lines) if lines else ""))
+        return out.read_bytes()
+
+
+async def _send_to_phone(udid, remote_pairing=None):
+    """Copy the pairing files and developer image into Waypoint Go's Documents folder."""
     import plistlib
     from pymobiledevice3.lockdown import create_using_usbmux
     from pymobiledevice3.services.house_arrest import HouseArrestService
@@ -351,6 +377,8 @@ async def _send_to_phone(udid):
             print("Could not enable network debugging:", e)
         async with await HouseArrestService.create(lockdown, bundle, documents_only=True) as afc:
             await afc.set_file_contents("/Documents/pairingFile.plist", plistlib.dumps(record))
+            if remote_pairing:
+                await afc.set_file_contents("/Documents/rpPairingFile.plist", remote_pairing)
             try:
                 files = developer_image_files()
             except Exception as e:
@@ -393,13 +421,16 @@ def companion_install():
     s = load()
     s["companion_signed"] = time.time()
     save(s)
-    companion.update(step="Copying the pairing file…", installed=True)
-    asyncio_run(_send_to_phone(udid))
+    companion.update(installed=True)
+    companion_send(udid)
 
 
-def companion_send():
+def companion_send(udid=None):
+    udid = udid or usb_phone()
+    companion.update(step="Pairing Waypoint Go with the iPhone (tap Trust if it asks)…")
+    remote_pairing = remote_pairing_file(udid)
     companion.update(step="Copying the pairing file…")
-    asyncio_run(_send_to_phone(usb_phone()))
+    asyncio_run(_send_to_phone(udid, remote_pairing))
 
 
 def companion_action(path, body):

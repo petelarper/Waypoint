@@ -8,15 +8,20 @@ struct SetupView: View {
     @State private var importing = false
     @State private var testing = false
     @State private var result = ""
+    @State private var results: [(ok: Bool, text: String)] = []
+    @StateObject private var pairing = PhonePairing()
+    @State private var update: Date?
 
     var body: some View {
         NavigationStack {
             List {
                 Section {
-                    step(sim.hasPairing, "Pairing file",
-                         sim.hasPairing ? "Copied from your Mac." :
+                    step(Files.hasRemotePairing, "Pairing file",
+                         Files.hasRemotePairing ? "Copied from your Mac." :
+                            sim.hasPairing ? "This is an older pairing file. Plug this iPhone into your Mac, open Waypoint > Waypoint Go for iPhone and press Copy pairing file again." :
                             "Plug this iPhone into your Mac, open Waypoint and press Install on iPhone. It copies the pairing file here.")
-                    if !sim.hasPairing {
+                    pairOnPhone
+                    if !Files.hasRemotePairing {
                         Button("Import a pairing file…") { importing = true }
                     }
                 } footer: {
@@ -44,8 +49,8 @@ struct SetupView: View {
                     step(true, "Developer Mode",
                          "Already on, or this app could not open.")
                     step(Files.hasDeveloperImage, "Developer image saved",
-                         Files.hasDeveloperImage ? "The app can mount it again by itself after a restart (needs internet)."
-                                                 : "Waypoint on the Mac copies it here. Until then, connect to the Mac after each restart.")
+                         Files.hasDeveloperImage ? "The app mounts it again by itself after a restart (needs internet)."
+                                                 : "The app downloads it the first time it needs it (about 20 MB).")
                 }
 
                 Section {
@@ -55,7 +60,17 @@ struct SetupView: View {
                         HStack { Text("Test connection"); Spacer(); if testing { ProgressView() } }
                     }
                     .disabled(testing || !sim.hasPairing)
+                    ForEach(Array(results.enumerated()), id: \.offset) { _, line in
+                        step(line.ok, line.ok ? "OK" : "Problem", line.text)
+                    }
                     if !result.isEmpty { Text(result).font(.footnote) }
+                }
+
+                if let update {
+                    Section {
+                        step(false, "Update ready",
+                             "A newer Waypoint Go was published \(update.formatted(date: .abbreviated, time: .shortened)). Plug this iPhone into your Mac and press Install on iPhone in Waypoint.")
+                    }
                 }
 
                 if let expiry = SigningInfo.expiry {
@@ -75,11 +90,39 @@ struct SetupView: View {
             .toolbar { Button("Done") { dismiss() }.fontWeight(.semibold) }
             .refreshable { sim.refreshSetup() }
             .onAppear { sim.refreshSetup() }
+            .task { update = await UpdateCheck.newer() }
+            .onDisappear { pairing.cancel() }
             .fileImporter(isPresented: $importing, allowedContentTypes: [.propertyList, .data]) { picked in
                 importPairing(picked)
             }
         }
         .tint(.mark)
+    }
+
+    /// Pairing with no Mac: the iPhone pairs with the app from Developer Mode settings (iOS 27).
+    @ViewBuilder private var pairOnPhone: some View {
+        switch pairing.phase {
+        case .waiting:
+            VStack(alignment: .leading, spacing: 6) {
+                HStack { ProgressView(); Text("Waiting for the iPhone to pair…") }
+                Text("Open Settings > Privacy & Security > Developer Mode and tap Pair with \(PhonePairing.hostname). Then come back here.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            Button("Cancel pairing", role: .cancel) { pairing.cancel() }
+        default:
+            Button(Files.hasRemotePairing ? "Pair again on this iPhone (no Mac)" : "Pair on this iPhone (no Mac, iOS 27)") {
+                pairing.start(keepAlive: sim.keepAlive) {
+                    sim.refreshSetup()
+                    result = "Paired. Tap Test connection."
+                }
+            }
+            if case .failed(let message) = pairing.phase {
+                Text(message).font(.footnote).foregroundStyle(.secondary)
+            }
+            if pairing.phase == .paired {
+                Text("Paired with this iPhone.").font(.footnote).foregroundStyle(.secondary)
+            }
+        }
     }
 
     private func step(_ done: Bool, _ title: String, _ detail: String) -> some View {
@@ -98,12 +141,10 @@ struct SetupView: View {
         testing = true
         defer { testing = false }
         sim.refreshSetup()
-        do {
-            let mounted = try await sim.link.mountDeveloperImageIfNeeded()
-            result = mounted ? "Connected, and mounted the developer image." : "Connected. Everything is ready."
-        } catch {
-            result = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-        }
+        result = ""
+        results = []
+        results = await sim.link.diagnose()
+        sim.refreshSetup()
     }
 
     private func importPairing(_ picked: Result<URL, Error>) {
@@ -111,11 +152,7 @@ struct SetupView: View {
             let url = try picked.get()
             let scoped = url.startAccessingSecurityScopedResource()
             defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            let data = try Data(contentsOf: url)
-            guard (try? PropertyListSerialization.propertyList(from: data, format: nil)) is [String: Any] else {
-                throw PhoneError(message: "That file is not a pairing file.")
-            }
-            try data.write(to: Files.pairing, options: .atomic)
+            try Files.importPairing(try Data(contentsOf: url))
             sim.refreshSetup()
             result = "Pairing file imported."
         } catch {

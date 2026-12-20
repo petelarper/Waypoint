@@ -10,7 +10,7 @@ xcodegen generate
 rm -rf .build/xcode Payload WaypointGo.ipa
 xcodebuild -project WaypointGo.xcodeproj -scheme WaypointGo -configuration Release \
   -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath .build/xcode \
-  CODE_SIGNING_ALLOWED=NO build
+  CODE_SIGNING_ALLOWED=NO WAYPOINT_BUILT="$(date +%s)" build
 mkdir Payload
 cp -R .build/xcode/Build/Products/Release-iphoneos/WaypointGo.app Payload/
 zip -qry WaypointGo.ipa Payload
