@@ -70,7 +70,7 @@ struct ContentView: View {
         }
         .onAppear {
             sim.refreshSetup()
-            if !sim.hasPairing { showSetup = true }
+            if !demo() && !sim.hasPairing { showSetup = true }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { sim.refreshSetup() }
@@ -156,6 +156,28 @@ struct ContentView: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 20))
         .padding(.horizontal)
         .padding(.bottom, 8)
+    }
+
+    /// `-demo <screen>` opens one screen with sample places, for screenshots in the Simulator.
+    private func demo() -> Bool {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-demo"), i + 1 < args.count else { return false }
+        let paris = CLLocationCoordinate2D(latitude: 48.8584, longitude: 2.2945)
+        if sim.places.isEmpty {
+            sim.savePlace(named: "Eiffel Tower", at: paris)
+            sim.savePlace(named: "Louvre", at: .init(latitude: 48.8606, longitude: 2.3376))
+            sim.savePlace(named: "Golden Gate Bridge", at: .init(latitude: 37.8199, longitude: -122.4783))
+        }
+        camera = .region(.init(center: paris, latitudinalMeters: 3000, longitudinalMeters: 3000))
+        switch args[i + 1] {
+        case "setup": showSetup = true
+        case "places": showPlaces = true
+        case "search":
+            search = "Louvre Museum"
+            Task { await find() }
+        default: picked = paris
+        }
+        return true
     }
 
     private func find() async {

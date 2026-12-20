@@ -11,11 +11,13 @@ if [ ! -d "$WORK/.git" ]; then
 fi
 git -C "$WORK" fetch -q --depth 1 origin "$IDEVICE_COMMIT"
 git -C "$WORK" checkout -q -f FETCH_HEAD
-rustup target add aarch64-apple-ios
+TARGET="${TARGET:-aarch64-apple-ios}"
+SDK="${SDK:-iphoneos}"
+rustup target add "$TARGET"
 cd "$WORK/ffi"
-BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk iphoneos --show-sdk-path)" \
+BINDGEN_EXTRA_CLANG_ARGS="--sysroot=$(xcrun --sdk "$SDK" --show-sdk-path)" \
 IPHONEOS_DEPLOYMENT_TARGET=17.0 \
-  cargo build --release --target aarch64-apple-ios
+  cargo build --release --target "$TARGET"
 cp idevice.h "$HERE/Vendor/idevice/idevice.h"
-cp "$WORK/target/aarch64-apple-ios/release/libidevice_ffi.a" "$HERE/Vendor/idevice/"
+cp "$WORK/target/$TARGET/release/libidevice_ffi.a" "$HERE/Vendor/idevice/"
 echo "idevice built at $IDEVICE_COMMIT"

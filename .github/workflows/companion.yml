@@ -79,3 +79,66 @@ jobs:
               --notes "Downloaded by Waypoint on the Mac when you press Install on iPhone. Not for installing by hand."
           fi
           gh release upload companion ios/WaypointGo.ipa plumesign-macos-arm64 --clobber
+
+  # Opens Waypoint Go in the iOS Simulator and takes screenshots of each screen. Location
+  # simulation itself needs a real iPhone (LocalDevVPN and the pairing file), so it is not tested here.
+  simulator:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust target
+        run: |
+          rustup update stable
+          rustup target add aarch64-apple-ios-sim
+
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            ios/.build/idevice/target
+          key: companion-sim-${{ env.IDEVICE_COMMIT }}
+
+      - name: Build for the Simulator
+        run: |
+          TARGET=aarch64-apple-ios-sim SDK=iphonesimulator WORK="$PWD/ios/.build/idevice" ios/build-idevice.sh
+          brew install xcodegen
+          cd ios && xcodegen generate
+          xcodebuild -project WaypointGo.xcodeproj -scheme WaypointGo -configuration Debug \
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/sim \
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+
+      - name: Run and take screenshots
+        run: |
+          set -x
+          DEVICE=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          print(next(x["udid"] for k in sorted(d, reverse=True) if "iOS" in k for x in d[k] if x["name"].startswith("iPhone 16")))')
+          xcrun simctl boot "$DEVICE"
+          xcrun simctl bootstatus "$DEVICE" -b
+          xcrun simctl install "$DEVICE" ios/.build/sim/Build/Products/Debug-iphonesimulator/WaypointGo.app
+          xcrun simctl privacy "$DEVICE" grant location-always local.waypoint.go || true
+          xcrun simctl location "$DEVICE" set 48.8566,2.3522 || true
+          mkdir -p screenshots
+          for screen in first map search places setup; do
+            xcrun simctl terminate "$DEVICE" local.waypoint.go || true
+            if [ "$screen" = first ]; then
+              xcrun simctl launch "$DEVICE" local.waypoint.go
+            else
+              xcrun simctl launch "$DEVICE" local.waypoint.go -demo "$screen"
+            fi
+            sleep 12
+            xcrun simctl io "$DEVICE" screenshot "screenshots/$screen.png"
+            # the app must still be running
+            xcrun simctl spawn "$DEVICE" launchctl list | grep -q local.waypoint.go
+          done
+          ls -l screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: simulator-screenshots
+          path: screenshots
