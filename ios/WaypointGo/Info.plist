@@ -31,9 +31,12 @@
 	<string>Shows where your iPhone thinks it is on the map.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
 	<string>Keeps Waypoint Go running in the background so the simulated location holds when you switch apps. Nothing is sent anywhere.</string>
+	<key>WaypointGoBuilt</key>
+	<string>$(WAYPOINT_BUILT)</string>
 	<key>NSBonjourServices</key>
 	<array>
 		<string>_remotepairing._tcp</string>
+		<string>_remotepairing-pairable-host._tcp</string>
 	</array>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Waypoint Go connects to this iPhone's own developer services through a loopback VPN.</string>

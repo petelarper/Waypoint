@@ -19,6 +19,7 @@ targets:
         GENERATE_INFOPLIST_FILE: NO
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"
+        WAYPOINT_BUILT: "0"   # build-ipa.sh sets this, for the update check
         TARGETED_DEVICE_FAMILY: "1"
         SWIFT_VERSION: "5.0"
         SWIFT_INCLUDE_PATHS: $(SRCROOT)/Vendor/idevice $(SRCROOT)/Vendor/em_proxy
