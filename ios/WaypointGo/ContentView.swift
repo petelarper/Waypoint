@@ -228,7 +228,7 @@ struct ContentView: View {
 
     private var routeControls: some View {
         VStack(spacing: Space.m) {
-            HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            HStack(alignment: .center, spacing: Space.s) {
                 Text("\(Int(sim.speed.rounded()))")
                     .font(.system(size: 32, weight: .ultraLight)).monospacedDigit()
                 Text("km/h · \(Int((sim.speed / 1.609).rounded())) mph")

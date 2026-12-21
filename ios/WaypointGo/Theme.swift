@@ -61,6 +61,7 @@ struct SoftButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline)
+            .lineLimit(1).minimumScaleFactor(0.85)
             .foregroundStyle(tint)
             .frame(maxWidth: .infinity, minHeight: 44)
             .background(configuration.isPressed ? Color.fill2 : Color.fill,
