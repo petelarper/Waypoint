@@ -21,7 +21,7 @@ struct SetupView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: Space.xl) {
+                VStack(alignment: .leading, spacing: Space.l) {
                     summary
                     group("Connect") { connectSteps }
                     group("Check") { testCard }
@@ -53,7 +53,7 @@ struct SetupView: View {
     private func group<Content: View>(_ title: String, @ViewBuilder _ content: () -> Content) -> some View {
         VStack(alignment: .leading, spacing: Space.s) {
             SectionLabel(text: title)
-            VStack(alignment: .leading, spacing: Space.l) { content() }
+            VStack(alignment: .leading, spacing: Space.m) { content() }
                 .card()
         }
     }
@@ -101,10 +101,10 @@ struct SetupView: View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.m) {
                 Image(systemName: ready ? "checkmark.seal.fill" : "slider.horizontal.3")
-                    .font(.system(size: 26, weight: .light))
+                    .font(.system(size: 22, weight: .light))
                     .foregroundStyle(ready ? Color.okGreen : Color.mark)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(ready ? "Ready to simulate" : "Almost there").font(.title3.weight(.semibold))
+                    Text(ready ? "Ready to simulate" : "Almost there").font(.headline)
                     Text(ready ? "Pick a place on the map and tap Set location."
                                : "Finish the steps below, then tap Test connection.")
                         .font(.footnote).foregroundStyle(.secondary)
