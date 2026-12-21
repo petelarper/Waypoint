@@ -134,7 +134,7 @@ jobs:
           cd ios && xcodegen generate
           xcodebuild -project WaypointGo.xcodeproj -scheme WaypointGo -configuration Debug \
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath .build/sim \
-            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+            ARCHS=arm64 CODE_SIGNING_ALLOWED=NO MARKETING_VERSION="$(tr -d '[:space:]' < ../version.txt)" build
 
       - name: Run and take screenshots
         run: |
