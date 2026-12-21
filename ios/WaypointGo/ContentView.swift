@@ -13,24 +13,29 @@ struct ContentView: View {
     @State private var followRoads = true
     @State private var showSetup = false
     @State private var showPlaces = false
+    @State private var naming = false
     @State private var placeName = ""
     @State private var search = ""
+    @State private var tuning = false      // the fine speed slider is open
+    @State private var ending = false      // the "end the route" choice is showing
     @FocusState private var typing: Bool
 
     var body: some View {
         ZStack {
             map
-            VStack(spacing: Space.m) {
+            VStack(spacing: Space.s) {
                 header
                 toast
                 Spacer(minLength: 0)
-                if let route = sim.route { progress(route) }
-                if !typing { panel }
+                if !typing {
+                    if let route = sim.route { routeBar(route) } else { panel }
+                }
             }
             .padding(.horizontal, Space.m)
-            .padding(.bottom, Space.s)
+            .padding(.bottom, Space.xs)
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: sim.route != nil)
             .animation(.easeOut(duration: 0.2), value: typing)
+            .animation(.easeOut(duration: 0.2), value: mode)
         }
         .tint(.mark)
         .sheet(isPresented: $showSetup) { SetupView() }
@@ -39,6 +44,15 @@ struct ContentView: View {
                 picked = place.coordinate
                 camera = .region(.init(center: place.coordinate, latitudinalMeters: 800, longitudinalMeters: 800))
             }
+        }
+        .alert("Save this place", isPresented: $naming) {
+            TextField("Name", text: $placeName)
+            Button("Save") { save() }
+            Button("Cancel", role: .cancel) { placeName = "" }
+        }
+        .confirmationDialog("End the route", isPresented: $ending) {
+            Button("Stay where the route got to") { sim.holdHere() }
+            Button("Restore real location", role: .destructive) { Task { await sim.stop() } }
         }
         .onAppear {
             sim.refreshSetup()
@@ -61,12 +75,14 @@ struct ContentView: View {
             Map(position: $camera) {
                 UserAnnotation()
                 if let route = sim.route {
-                    MapPolyline(coordinates: route.points).stroke(Color.mark, lineWidth: 4)
+                    MapPolyline(coordinates: route.points)
+                        .stroke(Color.mark.opacity(0.85), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
                 ForEach(sim.places) { place in
                     Annotation(place.name, coordinate: place.coordinate) {
-                        Image(systemName: "star.fill").font(.caption2).foregroundStyle(.white)
-                            .padding(5).background(Circle().fill(Color.orange))
+                        Image(systemName: "star.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
+                            .frame(width: 18, height: 18).background(Circle().fill(Color.orange))
+                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
                     }
                 }
                 if let target = sim.target {
@@ -80,6 +96,7 @@ struct ContentView: View {
             .mapControls { MapCompass() }
             .onTapGesture { location in
                 typing = false
+                if sim.route != nil { return }   // a running route keeps its destination
                 if let point = proxy.convert(location, from: .local) {
                     withAnimation(.easeOut(duration: 0.2)) { picked = point }
                 }
@@ -92,79 +109,88 @@ struct ContentView: View {
     private func dot(filled: Bool) -> some View {
         Circle()
             .fill(filled ? Color.mark : .white)
-            .frame(width: 18, height: 18)
+            .frame(width: 16, height: 16)
             .overlay(Circle().stroke(filled ? .white : Color.mark, lineWidth: 3))
             .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
     }
 
     // MARK: Header
 
-    private var status: (String, Bool) {
-        if sim.active { return sim.connected ? ("Simulating", true) : ("Connecting…", false) }
-        if !sim.hasPairing { return ("Not set up", false) }
-        if !sim.vpnOn { return ("VPN off", false) }
-        return ("Ready", true)
+    private enum Health { case good, idle, problem }
+
+    private var status: (text: String, health: Health) {
+        if sim.active { return sim.connected ? ("Simulating", .good) : ("Connecting…", .idle) }
+        if !sim.hasPairing { return ("Not set up", .problem) }
+        if !sim.vpnOn { return ("VPN off", .problem) }
+        return ("Ready", .idle)
     }
 
+    private func color(_ health: Health) -> Color {
+        switch health {
+        case .good: return .okGreen
+        case .idle: return .secondary.opacity(0.5)
+        case .problem: return .mark
+        }
+    }
+
+    /// One frosted bar: search, a status dot, and a menu for places and setup.
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
-                HStack(spacing: Space.s) {
-                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                    TextField("Search a place or lat, lon", text: $search)
-                        .focused($typing)
-                        .submitLabel(.search)
-                        .onSubmit { Task { await find() } }
-                    if !search.isEmpty {
-                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                            .foregroundStyle(.secondary)
-                    }
+                Image(systemName: "magnifyingglass").font(.subheadline).foregroundStyle(.secondary)
+                TextField("Search a place or lat, lon", text: $search)
+                    .font(.subheadline)
+                    .focused($typing)
+                    .submitLabel(.search)
+                    .onSubmit { Task { await find() } }
+                if !search.isEmpty {
+                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .font(.subheadline).foregroundStyle(.secondary)
                 }
-                .font(.body)
-                .padding(.horizontal, Space.l).frame(height: 48)
-                .glass(24)
-                iconButton("star") { showPlaces = true }
-                iconButton("gearshape") { showSetup = true }
+                Circle().fill(color(status.health)).frame(width: 7, height: 7)
+                    .accessibilityLabel(status.text)
+                Menu {
+                    Button { showPlaces = true } label: { Label("Saved places", systemImage: "star") }
+                    Button { showSetup = true } label: { Label("Setup", systemImage: "gearshape") }
+                    Divider()
+                    Text("\(status.text) · Waypoint Go \(AppInfo.version)")
+                } label: {
+                    Image(systemName: "line.3.horizontal")
+                        .font(.system(size: 15, weight: .medium))
+                        .foregroundStyle(.primary)
+                        .frame(width: 36, height: 36)
+                        .contentShape(Rectangle())
+                }
             }
-            HStack(spacing: Space.s) {
-                StatusPill(text: status.0, on: status.1)
-                    .onTapGesture { showSetup = true }
-                Text("Waypoint Go \(AppInfo.version)")
-                    .font(.caption).foregroundStyle(.primary.opacity(0.6))
-                    .padding(.horizontal, 11).padding(.vertical, 6)
-                    .background(.regularMaterial, in: Capsule())
-                    .overlay(Capsule().stroke(Color.primary.opacity(0.08)))
-                Spacer(minLength: 0)
-            }
-            .padding(.leading, Space.xs)
-        }
-    }
+            .padding(.leading, Space.m).padding(.trailing, Space.xs)
+            .frame(height: 44)
+            .glass(22)
 
-    private func iconButton(_ name: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: name).font(.body.weight(.medium))
-                .foregroundStyle(.primary)
-                .frame(width: 48, height: 48)
-                .glass(24)
+            // only when something needs fixing, so a working app shows nothing here
+            if status.health == .problem && !sim.active {
+                Button { showSetup = true } label: {
+                    HStack(spacing: 5) {
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.mark)
+                        Text(status.text).foregroundStyle(.primary.opacity(0.8))
+                        Text("Set up").foregroundStyle(Color.mark).fontWeight(.semibold)
+                    }
+                    .font(.caption)
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.07)))
+                }
+                .buttonStyle(.plain)
+                .padding(.leading, Space.xs)
+            }
         }
-        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var toast: some View {
         if !sim.error.isEmpty {
-            Text(sim.error)
-                .font(.footnote).multilineTextAlignment(.center)
-                .foregroundStyle(Color.mark)
-                .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-                .glass(16)
+            message(sim.error, Color.mark, "exclamationmark.circle.fill")
                 .onTapGesture { showSetup = true }
-                .transition(.opacity.combined(with: .move(edge: .top)))
         } else if !sim.notice.isEmpty {
-            Text(sim.notice)
-                .font(.footnote).multilineTextAlignment(.center)
-                .padding(.horizontal, Space.l).padding(.vertical, Space.m)
-                .glass(16)
-                .transition(.opacity)
+            message(sim.notice, .secondary, "info.circle.fill")
                 .task(id: sim.notice) {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
                     withAnimation { sim.notice = "" }
@@ -172,123 +198,166 @@ struct ContentView: View {
         }
     }
 
+    private func message(_ text: String, _ tint: Color, _ symbol: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: Space.s) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(text).foregroundStyle(.primary).lineLimit(3)
+            Spacer(minLength: 0)
+        }
+        .font(.footnote)
+        .padding(.horizontal, Space.m).padding(.vertical, 10)
+        .glass(16)
+        .transition(.opacity.combined(with: .move(edge: .top)))
+    }
+
     // MARK: Bottom panel
 
     private var panel: some View {
         VStack(spacing: Space.m) {
-            Capsule().fill(Color.primary.opacity(0.18)).frame(width: 36, height: 4)
-
-            if let shown = picked ?? sim.target {
-                Readout(latitude: shown.latitude, longitude: shown.longitude)
-            } else {
-                Text("Tap the map to drop a pin")
-                    .font(.system(size: 20, weight: .light)).foregroundStyle(.secondary)
-                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+            HStack(spacing: Space.s) {
+                if let shown = picked ?? sim.target {
+                    if sim.active && picked == nil {
+                        Circle().fill(Color.okGreen).frame(width: 7, height: 7)
+                    }
+                    Coordinates(point: shown)
+                } else {
+                    Text("Tap the map to drop a pin")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: Space.s)
+                ModeSwitch(options: [(Mode.teleport, "mappin", "Teleport"),
+                                     (Mode.route, "point.topleft.down.to.point.bottomright.curvepath", "Route")],
+                           selection: $mode)
             }
 
-            SlidingTabs(options: [(Mode.teleport, "Teleport"), (Mode.route, "Route")], selection: $mode)
+            if mode == .route { routeOptions }
 
-            if mode == .teleport { teleportControls } else { routeControls }
-
-            Button { Task { await sim.stop() } } label: { Text("Restore real location") }
-                .buttonStyle(SoftButton())
-                .disabled(!sim.active)
+            HStack(spacing: Space.s) {
+                if mode == .teleport {
+                    Button { naming = true } label: { Image(systemName: "star") }
+                        .buttonStyle(IconButton())
+                        .disabled(picked == nil && sim.target == nil)
+                        .accessibilityLabel("Save this place")
+                    Button { if let picked { Task { await sim.teleport(to: picked) } } } label: { Text("Set location") }
+                        .buttonStyle(PrimaryButton())
+                        .disabled(picked == nil)
+                } else {
+                    Button {
+                        if let picked { Task { await sim.travel(to: picked, followRoads: followRoads) } }
+                    } label: { Text(sim.active ? "Start route" : "Set a location first") }
+                        .buttonStyle(PrimaryButton())
+                        .disabled(picked == nil || !sim.active)
+                }
+                if sim.active {
+                    Button { Task { await sim.stop() } } label: { Image(systemName: "location.slash") }
+                        .buttonStyle(IconButton(tint: .mark))
+                        .accessibilityLabel("Restore real location")
+                }
+            }
         }
-        .padding(.horizontal, Space.l)
-        .padding(.top, Space.s)
-        .padding(.bottom, Space.l)
-        .glass(28)
+        .padding(Space.m)
+        .glass(22)
         .disabled(sim.busy)
         .overlay { if sim.busy { ProgressView().tint(.mark) } }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    private var teleportControls: some View {
-        VStack(spacing: Space.m) {
-            Button { if let picked { Task { await sim.teleport(to: picked) } } } label: { Text("Set location") }
-                .buttonStyle(PrimaryButton())
-                .disabled(picked == nil)
-            HStack(spacing: Space.s) {
-                TextField("Name this place", text: $placeName)
-                    .softField()
-                Button("Save") {
-                    guard let point = picked ?? sim.target else { return }
-                    sim.savePlace(named: placeName, at: point)
-                    sim.notice = "Saved \(sim.places.last?.name ?? "place")."
-                    placeName = ""
-                }
-                .buttonStyle(SoftButton()).frame(width: 84)
-                .disabled(picked == nil && sim.target == nil)
-            }
-        }
-    }
-
-    private static let presets: [(String, Double)] = [("Walk", 5), ("Run", 10), ("Bike", 18), ("Drive", 60)]
+    private static let presets: [(name: String, symbol: String, speed: Double)] = [
+        ("Walk", "figure.walk", 5), ("Run", "figure.run", 10), ("Bike", "bicycle", 18), ("Drive", "car.fill", 60),
+    ]
     private static let maxSpeed = 300.0
 
-    private var routeControls: some View {
-        VStack(spacing: Space.m) {
-            HStack(alignment: .center, spacing: Space.s) {
-                Text("\(Int(sim.speed.rounded()))")
-                    .font(.system(size: 32, weight: .ultraLight)).monospacedDigit()
-                Text("km/h · \(Int((sim.speed / 1.609).rounded())) mph")
-                    .font(.caption).foregroundStyle(.secondary)
-                Spacer(minLength: Space.s)
-                Toggle(isOn: $followRoads) {
-                    Text("Follow roads").font(.footnote).foregroundStyle(.secondary)
-                }
-                .toggleStyle(.switch)
-                .fixedSize()
-            }
-            // a log scale, as on the Mac: fine control at walking speeds
-            Slider(value: Binding(get: { log(max(sim.speed, 1)) / log(Self.maxSpeed) },
-                                  set: { sim.speed = max(1, pow(Self.maxSpeed, $0)) }))
-            HStack(spacing: Space.s) {
-                ForEach(Self.presets, id: \.0) { name, speed in
-                    Button(name) { sim.speed = speed }
-                        .buttonStyle(SoftButton(tint: Int(sim.speed) == Int(speed) ? .mark : .primary))
-                }
-            }
-            Button {
-                if let picked { Task { await sim.travel(to: picked, followRoads: followRoads) } }
-            } label: { Text(sim.active ? "Start route" : "Set a location first") }
-                .buttonStyle(PrimaryButton())
-                .disabled(picked == nil || !sim.active)
-        }
+    private var preset: (name: String, symbol: String, speed: Double)? {
+        Self.presets.first { Int($0.speed) == Int(sim.speed.rounded()) }
     }
 
-    private func progress(_ route: Route) -> some View {
-        VStack(spacing: Space.m) {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule().fill(Color.fill2)
-                    Capsule().fill(Color.mark)
-                        .frame(width: geo.size.width * (route.total > 0 ? route.done / route.total : 1))
-                        .animation(.linear(duration: 1), value: route.done)
+    /// Speed and road choice in one row of chips; the fine slider opens from the speed chip.
+    private var routeOptions: some View {
+        VStack(spacing: Space.s) {
+            HStack(spacing: 6) {
+                ForEach(Self.presets, id: \.name) { item in
+                    Button { sim.speed = item.speed } label: { Image(systemName: item.symbol) }
+                        .buttonStyle(Chip(on: preset?.name == item.name))
+                        .accessibilityLabel(item.name)
                 }
+                Button { tuning.toggle() } label: {
+                    Text("\(Int(sim.speed.rounded())) km/h").frame(maxWidth: .infinity)
+                }
+                .buttonStyle(Chip(on: tuning))
+                Button { followRoads.toggle() } label: { Image(systemName: "road.lanes") }
+                    .buttonStyle(Chip(on: followRoads))
+                    .accessibilityLabel(followRoads ? "Following roads" : "Straight line")
             }
-            .frame(height: 4)
-            HStack {
-                stat("Travelled", Self.distance(route.done))
-                stat("Remaining", Self.distance(route.total - route.done))
-                stat("Time left", route.finished ? "Arrived" : Self.duration(route.secondsLeft))
-            }
-            if !route.finished {
-                Button { sim.setPaused(!route.paused) } label: { Text(route.paused ? "Resume route" : "Pause route") }
-                    .buttonStyle(SoftButton())
+            if tuning {
+                // a log scale, as on the Mac: fine control at walking speeds
+                Slider(value: Binding(get: { log(max(sim.speed, 1)) / log(Self.maxSpeed) },
+                                      set: { sim.speed = max(1, pow(Self.maxSpeed, $0)) }))
+                    .transition(.opacity)
             }
         }
-        .padding(Space.l)
-        .glass(24)
+        .animation(.easeOut(duration: 0.2), value: tuning)
+    }
+
+    // MARK: Running route
+
+    /// While a route runs, the panel shrinks to this one bar: what is left, and pause, speed and stop.
+    private func routeBar(_ route: Route) -> some View {
+        VStack(spacing: 10) {
+            HStack(spacing: Space.s) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(route.finished ? "Arrived" : Self.distance(route.total - route.done))
+                        .font(.system(size: 20, weight: .semibold)).monospacedDigit()
+                    Text(route.finished ? "\(Self.distance(route.total)) travelled"
+                         : route.paused ? "Paused · \(Self.duration(route.secondsLeft)) left"
+                         : "\(Self.duration(route.secondsLeft)) left · \(Int(sim.speed.rounded())) km/h")
+                        .font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+                if !route.finished {
+                    Menu {
+                        ForEach(Self.presets, id: \.name) { item in
+                            Button { sim.speed = item.speed } label: {
+                                Label("\(item.name) · \(Int(item.speed)) km/h", systemImage: item.symbol)
+                            }
+                        }
+                    } label: {
+                        Image(systemName: preset?.symbol ?? "speedometer")
+                            .font(.system(size: 15, weight: .semibold))
+                            .foregroundStyle(.primary)
+                            .frame(width: 40, height: 40)
+                            .background(Circle().fill(Color.fill))
+                    }
+                    .accessibilityLabel("Speed")
+                    Button { sim.setPaused(!route.paused) } label: {
+                        Image(systemName: route.paused ? "play.fill" : "pause.fill")
+                    }
+                    .buttonStyle(RoundButton(filled: true))
+                    .accessibilityLabel(route.paused ? "Resume" : "Pause")
+                    Button { ending = true } label: { Image(systemName: "xmark") }
+                        .buttonStyle(RoundButton())
+                        .accessibilityLabel("End route")
+                } else {
+                    Button { sim.holdHere() } label: { Image(systemName: "checkmark") }
+                        .buttonStyle(RoundButton(filled: true))
+                        .accessibilityLabel("Done")
+                    Button { Task { await sim.stop() } } label: { Image(systemName: "location.slash") }
+                        .buttonStyle(RoundButton())
+                        .accessibilityLabel("Restore real location")
+                }
+            }
+            ProgressLine(fraction: route.total > 0 ? route.done / route.total : 1)
+        }
+        .padding(.horizontal, Space.m).padding(.top, Space.m).padding(.bottom, Space.m)
+        .glass(22)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
-    private func stat(_ title: String, _ value: String) -> some View {
-        VStack(spacing: 1) {
-            Text(title).font(.caption2).foregroundStyle(.secondary)
-            Text(value).font(.subheadline).monospacedDigit()
-        }
-        .frame(maxWidth: .infinity)
+    private func save() {
+        guard let point = picked ?? sim.target else { return }
+        sim.savePlace(named: placeName, at: point)
+        sim.notice = "Saved \(sim.places.last?.name ?? "place")."
+        placeName = ""
     }
 
     static func distance(_ metres: Double) -> String {
@@ -339,6 +408,15 @@ struct ContentView: View {
         case "setup": showSetup = true
         case "places": showPlaces = true
         case "route": mode = .route; picked = paris
+        case "running":
+            // a walk from the Eiffel Tower towards the Louvre, a third of the way along
+            var route = Route(points: [paris, .init(latitude: 48.8610, longitude: 2.3000),
+                                       .init(latitude: 48.8637, longitude: 2.3132),
+                                       .init(latitude: 48.8606, longitude: 2.3376)], speed: 5)
+            route.done = route.total * 0.34
+            sim.showDemo(route: route)
+            camera = .region(.init(center: .init(latitude: 48.8610, longitude: 2.3160),
+                                   latitudinalMeters: 4000, longitudinalMeters: 4000))
         case "search":
             search = "Louvre Museum"
             Task { await find() }

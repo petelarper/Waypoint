@@ -125,6 +125,19 @@ final class Simulator: ObservableObject {
 
     func setPaused(_ paused: Bool) { route?.paused = paused }
 
+    /// Ends the route but keeps the phone where the route has got to.
+    func holdHere() {
+        guard let route else { return }
+        held = route.position
+        self.route = nil
+    }
+
+    /// For Simulator screenshots only: shows `route` as if it were running.
+    func showDemo(route: Route) {
+        self.route = route
+        connected = true
+    }
+
     func stop() async {
         ticker?.cancel()
         ticker = nil
