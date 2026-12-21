@@ -15,6 +15,15 @@ extension Color {
     static let fill2 = Color.primary.opacity(0.10)
 }
 
+/// One spacing scale for the whole app, so panels and screens line up.
+enum Space {
+    static let xs: CGFloat = 4
+    static let s: CGFloat = 8
+    static let m: CGFloat = 12
+    static let l: CGFloat = 16
+    static let xl: CGFloat = 24
+}
+
 /// A frosted floating panel.
 struct Glass: ViewModifier {
     var radius: CGFloat = 22
@@ -52,8 +61,9 @@ struct SoftButton: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline)
+            .lineLimit(1).minimumScaleFactor(0.85)
             .foregroundStyle(tint)
-            .frame(maxWidth: .infinity, minHeight: 42)
+            .frame(maxWidth: .infinity, minHeight: 44)
             .background(configuration.isPressed ? Color.fill2 : Color.fill,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .opacity(enabled ? 1 : 0.4)
@@ -77,7 +87,7 @@ struct SlidingTabs<T: Hashable>: View {
                     Text(title)
                         .font(.subheadline.weight(on ? .semibold : .regular))
                         .foregroundStyle(on ? Color.primary : Color.secondary)
-                        .frame(maxWidth: .infinity, minHeight: 34)
+                        .frame(maxWidth: .infinity, minHeight: 36)
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: 9, style: .continuous)
@@ -95,41 +105,85 @@ struct SlidingTabs<T: Hashable>: View {
     }
 }
 
-/// "40.71280° N" in the Mac's thin, tabular style.
+/// "40.71280° N" and "74.00600° W" side by side, in the Mac's thin, tabular style.
 struct Readout: View {
     let latitude: Double
     let longitude: Double
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            line(latitude, "N", "S")
-            line(longitude, "E", "W")
+        HStack(alignment: .firstTextBaseline, spacing: Space.xl) {
+            value(latitude, "N", "S")
+            value(longitude, "E", "W")
+            Spacer(minLength: 0)
         }
     }
 
-    private func line(_ value: Double, _ plus: String, _ minus: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+    private func value(_ value: Double, _ plus: String, _ minus: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(String(format: "%.5f°", abs(value)))
-                .font(.system(size: 30, weight: .ultraLight))
+                .font(.system(size: 24, weight: .ultraLight))
                 .monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.7)
             Text(value >= 0 ? plus : minus)
-                .font(.caption.weight(.semibold))
+                .font(.caption2.weight(.semibold))
                 .foregroundStyle(Color.mark)
         }
     }
 }
 
-/// The small status capsule with a coloured dot.
+/// The small status capsule with a coloured dot, on frosted glass so it reads over the map.
 struct StatusPill: View {
     let text: String
     let on: Bool
     var body: some View {
         HStack(spacing: 6) {
-            Circle().fill(on ? Color.okGreen : Color.secondary).frame(width: 6, height: 6)
-                .background(Circle().fill((on ? Color.okGreen : .clear).opacity(0.22)).frame(width: 12, height: 12))
-            Text(text).font(.caption2).foregroundStyle(.secondary)
+            Circle().fill(on ? Color.okGreen : Color.secondary).frame(width: 7, height: 7)
+                .background(Circle().fill((on ? Color.okGreen : .clear).opacity(0.25)).frame(width: 13, height: 13))
+            Text(text).font(.caption.weight(.medium)).foregroundStyle(.primary.opacity(0.75))
         }
-        .padding(.horizontal, 9).padding(.vertical, 4)
-        .background(Color.fill, in: Capsule())
+        .padding(.horizontal, 11).padding(.vertical, 6)
+        .background(.regularMaterial, in: Capsule())
+        .overlay(Capsule().stroke(Color.primary.opacity(0.08)))
     }
+}
+
+/// A small label that sits above a card, like "CONNECT".
+struct SectionLabel: View {
+    let text: String
+    var body: some View {
+        Text(text.uppercased())
+            .font(.caption.weight(.semibold))
+            .foregroundStyle(.secondary)
+            .tracking(0.6)
+            .padding(.horizontal, Space.xs)
+    }
+}
+
+/// A rounded card on the grouped background, used by Setup.
+struct Card: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .padding(Space.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(UIColor.secondarySystemGroupedBackground),
+                        in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+}
+
+extension View {
+    func card() -> some View { modifier(Card()) }
+}
+
+/// A rounded field with the soft grey fill, for text entry.
+struct SoftField: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .font(.subheadline)
+            .padding(.horizontal, Space.m).frame(height: 44)
+            .background(Color.fill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+}
+
+extension View {
+    func softField() -> some View { modifier(SoftField()) }
 }

@@ -20,15 +20,15 @@ struct ContentView: View {
     var body: some View {
         ZStack {
             map
-            VStack(spacing: 10) {
+            VStack(spacing: Space.m) {
                 header
                 toast
                 Spacer(minLength: 0)
                 if let route = sim.route { progress(route) }
                 if !typing { panel }
             }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 6)
+            .padding(.horizontal, Space.m)
+            .padding(.bottom, Space.s)
             .animation(.spring(response: 0.35, dampingFraction: 0.86), value: sim.route != nil)
             .animation(.easeOut(duration: 0.2), value: typing)
         }
@@ -107,41 +107,47 @@ struct ContentView: View {
     }
 
     private var header: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Text("Waypoint Go").font(.headline)
-                StatusPill(text: status.0, on: status.1)
-                    .onTapGesture { showSetup = true }
-                Spacer()
+        VStack(alignment: .leading, spacing: Space.s) {
+            HStack(spacing: Space.s) {
+                HStack(spacing: Space.s) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                    TextField("Search a place or lat, lon", text: $search)
+                        .focused($typing)
+                        .submitLabel(.search)
+                        .onSubmit { Task { await find() } }
+                    if !search.isEmpty {
+                        Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .font(.body)
+                .padding(.horizontal, Space.l).frame(height: 48)
+                .glass(24)
                 iconButton("star") { showPlaces = true }
                 iconButton("gearshape") { showSetup = true }
             }
-            HStack(spacing: 8) {
-                Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-                TextField("Search a place or lat, lon", text: $search)
-                    .focused($typing)
-                    .submitLabel(.search)
-                    .onSubmit { Task { await find() } }
-                if !search.isEmpty {
-                    Button { search = "" } label: { Image(systemName: "xmark.circle.fill") }
-                        .foregroundStyle(.secondary)
-                }
+            HStack(spacing: Space.s) {
+                StatusPill(text: status.0, on: status.1)
+                    .onTapGesture { showSetup = true }
+                Text("Waypoint Go \(AppInfo.version)")
+                    .font(.caption).foregroundStyle(.primary.opacity(0.6))
+                    .padding(.horizontal, 11).padding(.vertical, 6)
+                    .background(.regularMaterial, in: Capsule())
+                    .overlay(Capsule().stroke(Color.primary.opacity(0.08)))
+                Spacer(minLength: 0)
             }
-            .font(.subheadline)
-            .padding(.horizontal, 12).frame(height: 38)
-            .background(Color.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(.leading, Space.xs)
         }
-        .padding(14)
-        .glass()
     }
 
     private func iconButton(_ name: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Image(systemName: name).font(.subheadline)
-                .frame(width: 32, height: 32)
-                .background(Color.fill, in: Circle())
+            Image(systemName: name).font(.body.weight(.medium))
+                .foregroundStyle(.primary)
+                .frame(width: 48, height: 48)
+                .glass(24)
         }
-        .foregroundStyle(.primary)
+        .buttonStyle(.plain)
     }
 
     @ViewBuilder private var toast: some View {
@@ -149,15 +155,15 @@ struct ContentView: View {
             Text(sim.error)
                 .font(.footnote).multilineTextAlignment(.center)
                 .foregroundStyle(Color.mark)
-                .padding(.horizontal, 16).padding(.vertical, 9)
-                .glass(14)
+                .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+                .glass(16)
                 .onTapGesture { showSetup = true }
                 .transition(.opacity.combined(with: .move(edge: .top)))
         } else if !sim.notice.isEmpty {
             Text(sim.notice)
-                .font(.footnote)
-                .padding(.horizontal, 16).padding(.vertical, 9)
-                .glass(14)
+                .font(.footnote).multilineTextAlignment(.center)
+                .padding(.horizontal, Space.l).padding(.vertical, Space.m)
+                .glass(16)
                 .transition(.opacity)
                 .task(id: sim.notice) {
                     try? await Task.sleep(nanoseconds: 4_000_000_000)
@@ -169,13 +175,15 @@ struct ContentView: View {
     // MARK: Bottom panel
 
     private var panel: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(spacing: Space.m) {
+            Capsule().fill(Color.primary.opacity(0.18)).frame(width: 36, height: 4)
+
             if let shown = picked ?? sim.target {
                 Readout(latitude: shown.latitude, longitude: shown.longitude)
             } else {
-                Text("Tap the map to drop a pin.")
-                    .font(.system(size: 22, weight: .light)).foregroundStyle(.secondary)
-                    .frame(height: 72, alignment: .center)
+                Text("Tap the map to drop a pin")
+                    .font(.system(size: 20, weight: .light)).foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
             }
 
             SlidingTabs(options: [(Mode.teleport, "Teleport"), (Mode.route, "Route")], selection: $mode)
@@ -186,30 +194,30 @@ struct ContentView: View {
                 .buttonStyle(SoftButton())
                 .disabled(!sim.active)
         }
-        .padding(16)
-        .glass(24)
+        .padding(.horizontal, Space.l)
+        .padding(.top, Space.s)
+        .padding(.bottom, Space.l)
+        .glass(28)
         .disabled(sim.busy)
         .overlay { if sim.busy { ProgressView().tint(.mark) } }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
     private var teleportControls: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: Space.m) {
             Button { if let picked { Task { await sim.teleport(to: picked) } } } label: { Text("Set location") }
                 .buttonStyle(PrimaryButton())
                 .disabled(picked == nil)
-            HStack(spacing: 6) {
+            HStack(spacing: Space.s) {
                 TextField("Name this place", text: $placeName)
-                    .font(.subheadline)
-                    .padding(.horizontal, 12).frame(height: 40)
-                    .background(Color.fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
+                    .softField()
                 Button("Save") {
                     guard let point = picked ?? sim.target else { return }
                     sim.savePlace(named: placeName, at: point)
                     sim.notice = "Saved \(sim.places.last?.name ?? "place")."
                     placeName = ""
                 }
-                .buttonStyle(SoftButton()).frame(width: 72)
+                .buttonStyle(SoftButton()).frame(width: 84)
                 .disabled(picked == nil && sim.target == nil)
             }
         }
@@ -219,20 +227,23 @@ struct ContentView: View {
     private static let maxSpeed = 300.0
 
     private var routeControls: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(alignment: .firstTextBaseline) {
+        VStack(spacing: Space.m) {
+            HStack(alignment: .center, spacing: Space.s) {
                 Text("\(Int(sim.speed.rounded()))")
-                    .font(.system(size: 28, weight: .ultraLight)).monospacedDigit()
-                Text("km/h · \(Int((sim.speed / 1.609).rounded())) mph").font(.caption).foregroundStyle(.secondary)
-                Spacer()
-                Toggle("Follow roads", isOn: $followRoads)
-                    .toggleStyle(.switch).labelsHidden()
-                Text("Roads").font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 32, weight: .ultraLight)).monospacedDigit()
+                Text("km/h · \(Int((sim.speed / 1.609).rounded())) mph")
+                    .font(.caption).foregroundStyle(.secondary)
+                Spacer(minLength: Space.s)
+                Toggle(isOn: $followRoads) {
+                    Text("Follow roads").font(.footnote).foregroundStyle(.secondary)
+                }
+                .toggleStyle(.switch)
+                .fixedSize()
             }
             // a log scale, as on the Mac: fine control at walking speeds
             Slider(value: Binding(get: { log(max(sim.speed, 1)) / log(Self.maxSpeed) },
                                   set: { sim.speed = max(1, pow(Self.maxSpeed, $0)) }))
-            HStack(spacing: 4) {
+            HStack(spacing: Space.s) {
                 ForEach(Self.presets, id: \.0) { name, speed in
                     Button(name) { sim.speed = speed }
                         .buttonStyle(SoftButton(tint: Int(sim.speed) == Int(speed) ? .mark : .primary))
@@ -247,7 +258,7 @@ struct ContentView: View {
     }
 
     private func progress(_ route: Route) -> some View {
-        VStack(spacing: 12) {
+        VStack(spacing: Space.m) {
             GeometryReader { geo in
                 ZStack(alignment: .leading) {
                     Capsule().fill(Color.fill2)
@@ -267,8 +278,8 @@ struct ContentView: View {
                     .buttonStyle(SoftButton())
             }
         }
-        .padding(16)
-        .glass(20)
+        .padding(Space.l)
+        .glass(24)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -344,21 +355,37 @@ struct PlacesView: View {
 
     var body: some View {
         NavigationStack {
-            List {
+            Group {
                 if sim.places.isEmpty {
-                    Text("Drop a pin, name it, and save it here.").foregroundStyle(.secondary)
-                }
-                ForEach(sim.places) { place in
-                    Button { choose(place); dismiss() } label: {
-                        HStack {
-                            Text(place.name).foregroundStyle(.primary)
-                            Spacer()
-                            Text(String(format: "%.4f, %.4f", place.latitude, place.longitude))
-                                .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                    VStack(spacing: Space.m) {
+                        Image(systemName: "star").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(Color.mark)
+                        Text("No saved places yet").font(.headline)
+                        Text("Drop a pin on the map, name it and tap Save. It will be here.")
+                            .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    }
+                    .padding(Space.xl)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                } else {
+                    List {
+                        ForEach(sim.places) { place in
+                            Button { choose(place); dismiss() } label: {
+                                HStack(spacing: Space.m) {
+                                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.white)
+                                        .frame(width: 28, height: 28)
+                                        .background(Circle().fill(Color.orange))
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(place.name).foregroundStyle(.primary)
+                                        Text(String(format: "%.4f, %.4f", place.latitude, place.longitude))
+                                            .font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .padding(.vertical, 2)
+                            }
                         }
+                        .onDelete { sim.places.remove(atOffsets: $0) }
                     }
                 }
-                .onDelete { sim.places.remove(atOffsets: $0) }
             }
             .navigationTitle("Saved places")
             .navigationBarTitleDisplayMode(.inline)
