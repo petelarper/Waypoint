@@ -124,11 +124,15 @@ struct SetupView: View {
             if updater.state == .needCode {
                 TextField("Code Apple sent to your devices", text: $code)
                     .keyboardType(.numberPad).textContentType(.oneTimeCode)
-                HStack {
-                    Button("Send code") { updater.submit(code: code); code = "" }.disabled(code.count < 6)
-                    Spacer()
-                    Button("Cancel", role: .cancel) { updater.cancelCode() }
-                }
+                // Separate rows: two buttons in one List row both fire on any tap, so "Cancel"
+                // used to cancel the code that "Send code" had just sent.
+                Button("Send code") { updater.submit(code: code); code = "" }
+                    .disabled(code.count < 6)
+                    .buttonStyle(.borderless)
+                Button("Text me the code instead") { updater.submit(code: "sms") }
+                    .buttonStyle(.borderless)
+                Button("Cancel sign-in", role: .cancel) { updater.cancelCode() }
+                    .buttonStyle(.borderless)
             }
             Button {
                 updater.run(link: sim.link)

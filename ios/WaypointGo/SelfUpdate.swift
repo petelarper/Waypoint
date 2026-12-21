@@ -101,6 +101,7 @@ final class SelfUpdate: ObservableObject {
 
     func cancelCode() {
         code.answer(nil)
+        state = .working("Cancelling…")
     }
 
     func logout() {
@@ -168,15 +169,16 @@ private final class CodeBox: @unchecked Sendable {
         onAsk?()
         lock.lock()
         defer { code = nil; lock.unlock() }
-        let deadline = Date().addingTimeInterval(300)
-        while code == nil && lock.wait(until: deadline) {}
+        // Wait for as long as it takes (the app may be in the background while the code is looked up).
+        while code == nil { lock.wait() }
         guard let entered = code ?? nil else { return nil }
         return strdup(entered)
     }
 
+    /// A code, or nil to cancel. A code is never replaced by a later cancel.
     func answer(_ text: String?) {
         lock.lock()
-        code = .some(text)
+        if code == nil || (code ?? nil) == nil { code = .some(text) }
         lock.signal()
         lock.unlock()
     }

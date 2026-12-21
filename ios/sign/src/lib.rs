@@ -76,14 +76,21 @@ pub extern "C" fn ws_login(
         std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
         run(async move {
             let credentials = || -> Result<(String, String), String> { Ok((email.clone(), password.clone())) };
-            let two_factor = |_request: TwoFactorRequest| -> Result<TwoFactorAction, String> {
+            let two_factor = |request: TwoFactorRequest| -> Result<TwoFactorAction, String> {
                 let callback = code.ok_or("Apple asked for a code")?;
                 let raw = callback(context.0);
                 if raw.is_null() {
-                    return Err("No code was entered".into());
+                    return Err("Sign-in was cancelled".into());
                 }
                 let entered = unsafe { CStr::from_ptr(raw) }.to_string_lossy().trim().to_string();
                 unsafe { free(raw.cast()) };
+                // "sms" asks Apple to text the code to the first trusted phone number instead.
+                if entered.eq_ignore_ascii_case("sms") {
+                    return match request.trusted_phone_numbers.first() {
+                        Some(phone) => Ok(TwoFactorAction::SendSms(phone.id)),
+                        None => Err("This Apple ID has no trusted phone number to text".into()),
+                    };
+                }
                 Ok(TwoFactorAction::SubmitCode(entered))
             };
             let account = Account::login(credentials, two_factor, anisette(&dir))
