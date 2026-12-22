@@ -11,7 +11,6 @@
 import Darwin
 import Foundation
 import IDevice
-import Network
 
 struct PhoneError: LocalizedError {
     let message: String
@@ -112,7 +111,6 @@ enum DeveloperImage {
 final class PhoneLink {
     static let loopbackAddress = "10.7.0.1"
     private static let lockdownPort: UInt16 = 62078
-    private static let fallbackPairingPort: UInt16 = 49152
 
     private let queue = DispatchQueue(label: "waypoint.phone")
 
@@ -285,40 +283,36 @@ final class PhoneLink {
         try check(rp_pairing_file_read(Files.remotePairing.path, &pairing), "Reading the pairing file")
         defer { rp_pairing_file_free(pairing) }
 
-        var ports = [Self.fallbackPairingPort]
-        if let found = RemotePairingPort.find(), found != Self.fallbackPairingPort { ports.insert(found, at: 0) }
+        let port = try PairingPort.find(at: Self.loopbackAddress)
+        lastEndpoint = "\(Self.loopbackAddress):\(port)"
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = port.bigEndian
+        inet_pton(AF_INET, Self.loopbackAddress, &address.sin_addr)
 
         var lastError: Error = PhoneError(message: "Could not open the developer tunnel")
-        // The first connection after the VPN comes up is sometimes dropped, so try each port a few times.
         for attempt in 0..<3 {
-            for port in ports {
-                lastEndpoint = "\(Self.loopbackAddress):\(port)"
-                var address = sockaddr_in()
-                address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-                address.sin_family = sa_family_t(AF_INET)
-                address.sin_port = port.bigEndian
-                inet_pton(AF_INET, Self.loopbackAddress, &address.sin_addr)
-                var newAdapter: OpaquePointer?
-                var newHandshake: OpaquePointer?
-                let error = withUnsafePointer(to: &address) { pointer in
-                    pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                        tunnel_create_rppairing($0, socklen_t(MemoryLayout<sockaddr_in>.size), "WaypointGo",
-                                                pairing, nil, nil, &newAdapter, &newHandshake)
-                    }
+            var newAdapter: OpaquePointer?
+            var newHandshake: OpaquePointer?
+            let error = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    tunnel_create_rppairing($0, socklen_t(MemoryLayout<sockaddr_in>.size), "WaypointGo",
+                                            pairing, nil, nil, &newAdapter, &newHandshake)
                 }
-                do {
-                    try check(error, "Opening the developer tunnel at \(lastEndpoint) (is the WaypointGo tunnel on in WireGuard, and Developer Mode on?)")
-                    guard newAdapter != nil, newHandshake != nil else {
-                        throw PhoneError(message: "Opening the developer tunnel: no tunnel came back")
-                    }
-                    adapter = newAdapter
-                    handshake = newHandshake
-                    return
-                } catch {
-                    if let newHandshake { rsd_handshake_free(newHandshake) }
-                    if let newAdapter { adapter_free(newAdapter) }
-                    lastError = error
+            }
+            do {
+                try check(error, "Opening the developer tunnel at \(lastEndpoint)")
+                guard newAdapter != nil, newHandshake != nil else {
+                    throw PhoneError(message: "Opening the developer tunnel: no tunnel came back")
                 }
+                adapter = newAdapter
+                handshake = newHandshake
+                return
+            } catch {
+                if let newHandshake { rsd_handshake_free(newHandshake) }
+                if let newAdapter { adapter_free(newAdapter) }
+                lastError = error
             }
             if attempt < 2 { Thread.sleep(forTimeInterval: [0.6, 1.5][attempt]) }
         }
@@ -553,46 +547,6 @@ final class PhoneLink {
         if let images { idevice_plist_array_free(images, UInt(count)) }
         if count > 0 { return .mounted }
         throw PhoneError(message: "The developer image is not mounted (this happens after a restart). Connect to Waypoint on your Mac and press Copy pairing file again.")
-    }
-}
-
-/// Finds the port the iPhone's remote pairing service listens on, which it announces over Bonjour.
-enum RemotePairingPort {
-    static func find(timeout: TimeInterval = 3) -> UInt16? {
-        let queue = DispatchQueue(label: "waypoint.bonjour")
-        let done = DispatchSemaphore(value: 0)
-        var port: UInt16?
-        var connection: NWConnection?
-        let parameters = NWParameters.tcp
-        parameters.includePeerToPeer = true
-        let browser = NWBrowser(for: .bonjour(type: "_remotepairing._tcp", domain: "local."), using: parameters)
-        browser.browseResultsChangedHandler = { results, _ in
-            guard connection == nil else { return }
-            // This iPhone's own service shows up on the loopback interface.
-            guard let result = results.first(where: { found in found.interfaces.contains { $0.name.hasPrefix("lo") } }) ?? results.first
-            else { return }
-            let probe = NWConnection(to: result.endpoint, using: parameters)
-            connection = probe
-            probe.stateUpdateHandler = { state in
-                switch state {
-                case .ready, .waiting:
-                    if case .hostPort(_, let found) = probe.currentPath?.remoteEndpoint, found.rawValue != 0 {
-                        port = found.rawValue
-                        done.signal()
-                    }
-                case .failed: done.signal()
-                default: break
-                }
-            }
-            probe.start(queue: queue)
-        }
-        browser.start(queue: queue)
-        _ = done.wait(timeout: .now() + timeout)
-        return queue.sync {
-            browser.cancel()
-            connection?.cancel()
-            return port
-        }
     }
 }
 
