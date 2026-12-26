@@ -1,20 +1,30 @@
-// The look of Waypoint on the Mac: a full-screen muted map with frosted panels,
-// soft grey fills, light-weight numbers and one pink accent. Everything is kept small,
-// so the map stays the main thing on screen.
+// The look of Waypoint on the Mac: road paint. Asphalt greys, one yellow, and dashes for anything
+// that is a route. Everything is kept small, so the map stays the main thing on screen.
 
 import MapKit
 import SwiftUI
 
 extension Color {
-    /// Waypoint's accent, a little brighter in dark mode, as on the Mac.
-    static let mark = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 1.0, green: 0.31, blue: 0.66, alpha: 1)
-        : UIColor(red: 0.82, green: 0.12, blue: 0.50, alpha: 1) })
-    static let okGreen = Color(UIColor { $0.userInterfaceStyle == .dark
-        ? UIColor(red: 0.28, green: 0.80, blue: 0.54, alpha: 1)
-        : UIColor(red: 0.07, green: 0.63, blue: 0.31, alpha: 1) })
-    static let fill = Color.primary.opacity(0.055)
-    static let fill2 = Color.primary.opacity(0.10)
+    private static func pair(_ light: UInt32, _ dark: UInt32, alpha: CGFloat = 1) -> Color {
+        Color(UIColor {
+            let hex = $0.userInterfaceStyle == .dark ? dark : light
+            return UIColor(red: CGFloat(hex >> 16 & 255) / 255, green: CGFloat(hex >> 8 & 255) / 255,
+                           blue: CGFloat(hex & 255) / 255, alpha: alpha)
+        })
+    }
+    /// Road-paint yellow. A fill only, with `onMark` on top: yellow text on white is unreadable.
+    static let mark = pair(0xFFD21A, 0xFFD21A)
+    static let onMark = pair(0x141413, 0x141413)
+    /// The accent as small text, and as the tint of system controls.
+    static let markInk = pair(0x765B00, 0xFFD21A)
+    static let control = pair(0x171716, 0xFFD21A)
+    static let asphalt = pair(0x1C1C1B, 0x1C1C1B)
+    static let strip = pair(0x1C1C1B, 0x2B2B29)
+    static let panel = pair(0xFFFFFF, 0x121211, alpha: 0.96)
+    static let okGreen = pair(0x16A34A, 0x4CC38A)
+    static let bad = pair(0xC4281C, 0xFF7A6B)
+    static let fill = Color.primary.opacity(0.06)
+    static let fill2 = Color.primary.opacity(0.12)
 }
 
 /// One spacing scale for the whole app, so panels and screens line up.
@@ -26,33 +36,32 @@ enum Space {
     static let xl: CGFloat = 24
 }
 
-/// A frosted floating panel. Kept light: a thin edge and a soft shadow, so it sits on the map
-/// without looking like a slab.
-struct Glass: ViewModifier {
+/// A floating panel: a solid surface with a thin edge and a soft shadow.
+struct Panel: ViewModifier {
     var radius: CGFloat = 20
     func body(content: Content) -> some View {
         content
-            .background(.regularMaterial, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
+            .background(Color.panel, in: RoundedRectangle(cornerRadius: radius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: radius, style: .continuous).stroke(Color.primary.opacity(0.07)))
             .shadow(color: .black.opacity(0.10), radius: 12, y: 4)
     }
 }
 
 extension View {
-    func glass(_ radius: CGFloat = 20) -> some View { modifier(Glass(radius: radius)) }
+    func panel(_ radius: CGFloat = 20) -> some View { modifier(Panel(radius: radius)) }
 }
 
-/// The pink button for the one main action on screen.
+/// The yellow button for the one main action on screen.
 struct PrimaryButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline.weight(.semibold))
             .lineLimit(1).minimumScaleFactor(0.85)
-            .foregroundStyle(.white)
+            .foregroundStyle(enabled ? Color.onMark : .secondary)
             .frame(maxWidth: .infinity, minHeight: 44)
-            .background(Color.mark, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .opacity(enabled ? (configuration.isPressed ? 0.85 : 1) : 0.35)
+            .background(enabled ? Color.mark : .fill2, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .opacity(configuration.isPressed ? 0.85 : 1)
             .scaleEffect(configuration.isPressed ? 0.98 : 1)
             .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
@@ -61,12 +70,11 @@ struct PrimaryButton: ButtonStyle {
 /// The soft grey button.
 struct SoftButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
-    var tint: Color = .primary
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.subheadline)
             .lineLimit(1).minimumScaleFactor(0.85)
-            .foregroundStyle(tint)
+            .foregroundStyle(.primary)
             .frame(maxWidth: .infinity, minHeight: 40)
             .background(configuration.isPressed ? Color.fill2 : Color.fill,
                         in: RoundedRectangle(cornerRadius: 11, style: .continuous))
@@ -78,11 +86,10 @@ struct SoftButton: ButtonStyle {
 /// A square grey button holding one symbol, the same height as PrimaryButton.
 struct IconButton: ButtonStyle {
     @Environment(\.isEnabled) private var enabled
-    var tint: Color = .primary
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 16, weight: .medium))
-            .foregroundStyle(tint)
+            .foregroundStyle(.primary)
             .frame(width: 44, height: 44)
             .background(configuration.isPressed ? Color.fill2 : Color.fill,
                         in: RoundedRectangle(cornerRadius: 12, style: .continuous))
@@ -90,20 +97,20 @@ struct IconButton: ButtonStyle {
     }
 }
 
-/// A round button for the running-route bar: grey, or pink when `filled`.
+/// A round button for the running-route bar: grey, or yellow when `filled`.
 struct RoundButton: ButtonStyle {
     var filled = false
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 15, weight: .semibold))
-            .foregroundStyle(filled ? Color.white : Color.primary)
+            .foregroundStyle(filled ? Color.onMark : Color.primary)
             .frame(width: 40, height: 40)
             .background(Circle().fill(filled ? Color.mark : (configuration.isPressed ? Color.fill2 : Color.fill)))
             .scaleEffect(configuration.isPressed ? 0.94 : 1)
     }
 }
 
-/// A small chip: a symbol or a short word, pink when chosen.
+/// A small chip: a symbol or a short word, solid when chosen.
 struct Chip: ButtonStyle {
     var on: Bool
     func makeBody(configuration: Configuration) -> some View {
@@ -111,10 +118,10 @@ struct Chip: ButtonStyle {
             .font(.footnote.weight(on ? .semibold : .regular))
             .lineLimit(1).minimumScaleFactor(0.8)
             .monospacedDigit()
-            .foregroundStyle(on ? Color.mark : Color.primary.opacity(0.8))
+            .foregroundStyle(on ? Color(UIColor.systemBackground) : Color.primary.opacity(0.8))
             .frame(minWidth: 38, minHeight: 34)
             .padding(.horizontal, 2)
-            .background(on ? Color.mark.opacity(0.13) : (configuration.isPressed ? Color.fill2 : Color.fill),
+            .background(on ? Color.primary : (configuration.isPressed ? Color.fill2 : Color.fill),
                         in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
@@ -134,13 +141,12 @@ struct ModeSwitch<T: Hashable>: View {
                 } label: {
                     Image(systemName: symbol)
                         .font(.system(size: 14, weight: on ? .semibold : .regular))
-                        .foregroundStyle(on ? Color.mark : Color.secondary)
+                        .foregroundStyle(on ? Color(UIColor.systemBackground) : Color.secondary)
                         .frame(width: 40, height: 30)
                         .background {
                             if on {
                                 RoundedRectangle(cornerRadius: 8, style: .continuous)
-                                    .fill(Color(UIColor.systemBackground).opacity(0.95))
-                                    .shadow(color: .black.opacity(0.12), radius: 2, y: 1)
+                                    .fill(Color.primary)
                                     .matchedGeometryEffect(id: "pill", in: pill)
                             }
                         }
@@ -170,38 +176,49 @@ struct Coordinates: View {
     private func value(_ value: Double, _ plus: String, _ minus: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 3) {
             Text(String(format: "%.5f", abs(value)))
-                .font(.system(size: 17, weight: .light)).monospacedDigit()
+                .font(.system(size: 17, weight: .semibold)).monospacedDigit()
             Text(value >= 0 ? plus : minus)
                 .font(.caption2.weight(.bold))
-                .foregroundStyle(Color.mark)
+                .foregroundStyle(Color.markInk)
         }
     }
 }
 
-/// A thin progress line.
+/// The dashed centre line of a road, from the leading edge to `fraction` of the width.
+private struct Lane: Shape {
+    var fraction: Double
+    var animatableData: Double { get { fraction } set { fraction = newValue } }
+    func path(in rect: CGRect) -> Path {
+        Path { path in
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.minX + rect.width * fraction, y: rect.midY))
+        }
+        .strokedPath(StrokeStyle(lineWidth: rect.height, dash: [16, 8]))
+    }
+}
+
+/// Route progress as a strip of road: each dash is painted yellow as the route passes it.
 struct ProgressLine: View {
     let fraction: Double
     var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule().fill(Color.fill2)
-                Capsule().fill(Color.mark)
-                    .frame(width: geo.size.width * min(max(fraction, 0), 1))
-                    .animation(.linear(duration: 1), value: fraction)
-            }
+        ZStack {
+            Lane(fraction: 1).fill(.white.opacity(0.22))
+            Lane(fraction: min(max(fraction, 0), 1)).fill(Color.mark)
+                .animation(.linear(duration: 1), value: fraction)
         }
-        .frame(height: 3)
+        .frame(height: 4)
+        .padding(.horizontal, 8).padding(.vertical, 4)
+        .background(Color.strip, in: RoundedRectangle(cornerRadius: 4, style: .continuous))
     }
 }
 
-/// A small label that sits above a card, like "CONNECT".
+/// A small label that sits above a card, like "Connect".
 struct SectionLabel: View {
     let text: String
     var body: some View {
-        Text(text.uppercased())
+        Text(text)
             .font(.caption.weight(.semibold))
             .foregroundStyle(.secondary)
-            .tracking(0.6)
             .padding(.horizontal, Space.xs)
     }
 }

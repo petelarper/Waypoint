@@ -45,7 +45,7 @@ struct SetupView: View {
                 importPairing(picked)
             }
         }
-        .tint(.mark)
+        .tint(.control)
     }
 
     // MARK: Layout helpers
@@ -102,7 +102,7 @@ struct SetupView: View {
             HStack(spacing: Space.m) {
                 Image(systemName: ready ? "checkmark.seal.fill" : "slider.horizontal.3")
                     .font(.system(size: 22, weight: .light))
-                    .foregroundStyle(ready ? Color.okGreen : Color.mark)
+                    .foregroundStyle(ready ? Color.okGreen : Color.control)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ready ? "Ready to simulate" : "Almost there").font(.headline)
                     Text(ready ? "Pick a place on the map and tap Set location."
@@ -114,7 +114,7 @@ struct SetupView: View {
             if update != nil {
                 Divider().padding(.vertical, Space.xs)
                 HStack(spacing: Space.s) {
-                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.mark)
+                    Image(systemName: "arrow.down.circle.fill").foregroundStyle(Color.control)
                     Text("A newer Waypoint Go is ready. Use Renew and update now below.")
                         .font(.footnote)
                 }
@@ -186,7 +186,7 @@ struct SetupView: View {
             Task { await test() }
         } label: {
             HStack(spacing: Space.s) {
-                if testing { ProgressView().tint(.white) }
+                if testing { ProgressView().tint(.secondary) }
                 Text(testing ? "Testing…" : "Test connection")
             }
         }
@@ -195,7 +195,7 @@ struct SetupView: View {
         ForEach(Array(results.enumerated()), id: \.offset) { _, line in
             HStack(alignment: .top, spacing: Space.m) {
                 Image(systemName: line.ok ? "checkmark.circle.fill" : "exclamationmark.circle.fill")
-                    .foregroundStyle(line.ok ? Color.okGreen : Color.mark)
+                    .foregroundStyle(line.ok ? Color.okGreen : Color.bad)
                     .frame(width: 26)
                 Text(line.text).font(.footnote).fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
@@ -244,7 +244,7 @@ struct SetupView: View {
             updater.run(link: sim.link)
         } label: {
             HStack(spacing: Space.s) {
-                if case .working = updater.state { ProgressView().tint(.white) }
+                if case .working = updater.state { ProgressView().tint(.secondary) }
                 Text("Renew and update now")
             }
         }
@@ -256,7 +256,7 @@ struct SetupView: View {
         }
         if updater.account != nil && !updater.busy {
             Button("Sign out of Apple ID") { updater.logout() }
-                .buttonStyle(SoftButton(tint: .mark))
+                .buttonStyle(SoftButton())
         }
         note("Signs the latest Waypoint Go from GitHub with your Apple ID and installs it over this one. Needs internet and the WaypointGo tunnel on. Your password goes only to Apple and is not saved.")
     }
