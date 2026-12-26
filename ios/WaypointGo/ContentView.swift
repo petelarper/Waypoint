@@ -37,7 +37,7 @@ struct ContentView: View {
             .animation(.easeOut(duration: 0.2), value: typing)
             .animation(.easeOut(duration: 0.2), value: mode)
         }
-        .tint(.mark)
+        .tint(.control)
         .sheet(isPresented: $showSetup) { SetupView() }
         .sheet(isPresented: $showPlaces) {
             PlacesView { place in
@@ -76,13 +76,15 @@ struct ContentView: View {
                 UserAnnotation()
                 if let route = sim.route {
                     MapPolyline(coordinates: route.points)
-                        .stroke(Color.mark.opacity(0.85), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        .stroke(Color.asphalt, style: StrokeStyle(lineWidth: 12, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: route.points)
+                        .stroke(Color.mark, style: StrokeStyle(lineWidth: 4, lineCap: .butt, lineJoin: .round, dash: [14, 10]))
                 }
                 ForEach(sim.places) { place in
                     Annotation(place.name, coordinate: place.coordinate) {
-                        Image(systemName: "star.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(.white)
-                            .frame(width: 18, height: 18).background(Circle().fill(Color.orange))
-                            .overlay(Circle().stroke(.white, lineWidth: 1.5))
+                        Image(systemName: "star.fill").font(.system(size: 8, weight: .bold)).foregroundStyle(Color.mark)
+                            .frame(width: 18, height: 18).background(Circle().fill(Color.asphalt))
+                            .overlay(Circle().stroke(.white.opacity(0.35), lineWidth: 1))
                     }
                 }
                 if let target = sim.target {
@@ -105,12 +107,13 @@ struct ContentView: View {
         .ignoresSafeArea()
     }
 
-    /// The Mac's map markers: a solid pink dot where the phone is, a ring for the chosen place.
+    /// The Mac's map markers: a solid yellow dot where the phone is, a ring for the chosen place.
     private func dot(filled: Bool) -> some View {
         Circle()
-            .fill(filled ? Color.mark : .white)
-            .frame(width: 16, height: 16)
-            .overlay(Circle().stroke(filled ? .white : Color.mark, lineWidth: 3))
+            .fill(filled ? Color.mark : .asphalt)
+            .frame(width: 14, height: 14)
+            .padding(4).background(Circle().fill(filled ? Color.asphalt : .mark))
+            .padding(2).background(Circle().fill(Color.asphalt))
             .shadow(color: .black.opacity(0.25), radius: 3, y: 1)
     }
 
@@ -129,11 +132,11 @@ struct ContentView: View {
         switch health {
         case .good: return .okGreen
         case .idle: return .secondary.opacity(0.5)
-        case .problem: return .mark
+        case .problem: return .bad
         }
     }
 
-    /// One frosted bar: search, a status dot, and a menu for places and setup.
+    /// One bar: search, a status dot, and a menu for places and setup.
     private var header: some View {
         VStack(alignment: .leading, spacing: Space.s) {
             HStack(spacing: Space.s) {
@@ -164,19 +167,19 @@ struct ContentView: View {
             }
             .padding(.leading, Space.m).padding(.trailing, Space.xs)
             .frame(height: 44)
-            .glass(22)
+            .panel(22)
 
             // only when something needs fixing, so a working app shows nothing here
             if status.health == .problem && !sim.active {
                 Button { showSetup = true } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.mark)
+                        Image(systemName: "exclamationmark.circle.fill").foregroundStyle(Color.bad)
                         Text(status.text).foregroundStyle(.primary.opacity(0.8))
-                        Text("Set up").foregroundStyle(Color.mark).fontWeight(.semibold)
+                        Text("Set up").foregroundStyle(Color.control).fontWeight(.semibold)
                     }
                     .font(.caption)
                     .padding(.horizontal, 10).padding(.vertical, 5)
-                    .background(.regularMaterial, in: Capsule())
+                    .background(Color.panel, in: Capsule())
                     .overlay(Capsule().stroke(Color.primary.opacity(0.07)))
                 }
                 .buttonStyle(.plain)
@@ -187,7 +190,7 @@ struct ContentView: View {
 
     @ViewBuilder private var toast: some View {
         if !sim.error.isEmpty {
-            message(sim.error, Color.mark, "exclamationmark.circle.fill")
+            message(sim.error, Color.bad, "exclamationmark.circle.fill")
                 .onTapGesture { showSetup = true }
         } else if !sim.notice.isEmpty {
             message(sim.notice, .secondary, "info.circle.fill")
@@ -206,7 +209,7 @@ struct ContentView: View {
         }
         .font(.footnote)
         .padding(.horizontal, Space.m).padding(.vertical, 10)
-        .glass(16)
+        .panel(16)
         .transition(.opacity.combined(with: .move(edge: .top)))
     }
 
@@ -250,15 +253,15 @@ struct ContentView: View {
                 }
                 if sim.active {
                     Button { Task { await sim.stop() } } label: { Image(systemName: "location.slash") }
-                        .buttonStyle(IconButton(tint: .mark))
+                        .buttonStyle(IconButton())
                         .accessibilityLabel("Restore real location")
                 }
             }
         }
         .padding(Space.m)
-        .glass(22)
+        .panel(22)
         .disabled(sim.busy)
-        .overlay { if sim.busy { ProgressView().tint(.mark) } }
+        .overlay { if sim.busy { ProgressView().tint(.control) } }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -349,7 +352,7 @@ struct ContentView: View {
             ProgressLine(fraction: route.total > 0 ? route.done / route.total : 1)
         }
         .padding(.horizontal, Space.m).padding(.top, Space.m).padding(.bottom, Space.m)
-        .glass(22)
+        .panel(22)
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
 
@@ -436,7 +439,7 @@ struct PlacesView: View {
             Group {
                 if sim.places.isEmpty {
                     VStack(spacing: Space.m) {
-                        Image(systemName: "star").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(Color.mark)
+                        Image(systemName: "star").font(.system(size: 34, weight: .ultraLight)).foregroundStyle(.secondary)
                         Text("No saved places yet").font(.headline)
                         Text("Drop a pin on the map, name it and tap Save. It will be here.")
                             .font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
@@ -448,9 +451,9 @@ struct PlacesView: View {
                         ForEach(sim.places) { place in
                             Button { choose(place); dismiss() } label: {
                                 HStack(spacing: Space.m) {
-                                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.white)
+                                    Image(systemName: "star.fill").font(.caption).foregroundStyle(Color.mark)
                                         .frame(width: 28, height: 28)
-                                        .background(Circle().fill(Color.orange))
+                                        .background(Circle().fill(Color.asphalt))
                                     VStack(alignment: .leading, spacing: 2) {
                                         Text(place.name).foregroundStyle(.primary)
                                         Text(String(format: "%.4f, %.4f", place.latitude, place.longitude))
@@ -460,6 +463,7 @@ struct PlacesView: View {
                                 }
                                 .padding(.vertical, 2)
                             }
+                            .tint(.primary)   // names in the text color, not the accent
                         }
                         .onDelete { sim.places.remove(atOffsets: $0) }
                     }
@@ -469,7 +473,7 @@ struct PlacesView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button("Done") { dismiss() }.fontWeight(.semibold) }
         }
-        .tint(.mark)
+        .tint(.control)
         .presentationDetents([.medium, .large])
     }
 }

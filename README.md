@@ -4,9 +4,9 @@
 
 <p align="center">Put your iPhone anywhere on the map. A free location simulator for macOS.</p>
 
-![Waypoint in light mode](docs/light.png)
+![Waypoint in light mode](docs/light.webp)
 
-<sub>Previews use a sample map and sample phone details.</sub>
+<sub>Previews use sample phone details. Map data © OpenStreetMap contributors.</sub>
 
 ## Install
 
@@ -41,7 +41,7 @@ Waypoint works with iOS 17 or newer. No jailbreak needed.
 | **Screen** | Take screenshots or watch a live view (a few frames per second, view only). |
 | **Updates** | New versions install themselves. |
 
-![Waypoint running a route in dark mode](docs/dark.png)
+![Waypoint running a route in dark mode](docs/dark.webp)
 
 ## Waypoint Go: the iPhone app
 
