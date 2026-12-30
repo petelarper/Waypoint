@@ -1,6 +1,6 @@
 // The connection from this iPhone to its own developer services.
 //
-// The loopback VPN (WireGuard with em_proxy, see Loopback.swift) makes 10.7.0.1 loop back to this
+// The loopback VPN (Clash Mi, see Loopback.swift) makes 10.7.0.1 loop back to this
 // iPhone. Through it the app opens the same kind of encrypted tunnel that Xcode and Waypoint on the
 // Mac use (Apple's remote pairing, iOS 17 and later), proven by the remote pairing file that the Mac
 // copies into the app. Recent iOS versions refuse the older lockdown connection over a VPN (it
@@ -179,7 +179,7 @@ final class PhoneLink {
     func diagnose() async -> [(ok: Bool, text: String)] {
         var steps: [(ok: Bool, text: String)] = []
         let vpn = loopbackVPNLooksOn()
-        steps.append((vpn, vpn ? "Loopback VPN is on." : "Loopback VPN looks off. Turn on the WaypointGo tunnel in WireGuard."))
+        steps.append((vpn, vpn ? "Loopback VPN is on." : "Loopback VPN looks off. Connect Clash Mi (see the steps above)."))
         guard Files.hasRemotePairing else {
             steps.append((false, Files.hasPairing
                 ? "Only an old pairing file is here. In Waypoint on the Mac, open Waypoint Go for iPhone and press Copy pairing file again."
@@ -481,7 +481,7 @@ final class PhoneLink {
                 idevice_tcp_provider_new($0, pairing, label, &provider)
             }
         }
-        try check(error, "Reaching this iPhone (is the WaypointGo tunnel on in WireGuard?)")
+        try check(error, "Reaching this iPhone (is Clash Mi connected?)")
         guard let provider else { throw PhoneError(message: "Could not reach this iPhone") }
         return provider
     }
@@ -550,21 +550,15 @@ final class PhoneLink {
     }
 }
 
-/// Whether a loopback tunnel (WireGuard or LocalDevVPN) looks connected, from this iPhone's network interfaces.
+/// Whether a VPN is connected, from this iPhone's network interfaces. Clash Mi, WireGuard and
+/// LocalDevVPN use different addresses, so any tunnel with an IPv4 address counts; whether it really
+/// loops back is checked when connecting.
 func loopbackVPNLooksOn() -> Bool {
     var list: UnsafeMutablePointer<ifaddrs>?
     guard getifaddrs(&list) == 0, let first = list else { return false }
     defer { freeifaddrs(list) }
-    var found = false
-    for entry in sequence(first: first, next: { $0.pointee.ifa_next }) {
-        let name = String(cString: entry.pointee.ifa_name)
-        guard name.hasPrefix("utun"), let address = entry.pointee.ifa_addr,
-              address.pointee.sa_family == sa_family_t(AF_INET) else { continue }
-        var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
-        if getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
-                       nil, 0, NI_NUMERICHOST) == 0, String(cString: host).hasPrefix("10.7.") {
-            found = true
-        }
+    return sequence(first: first, next: { $0.pointee.ifa_next }).contains {
+        String(cString: $0.pointee.ifa_name).hasPrefix("utun")
+            && $0.pointee.ifa_addr?.pointee.sa_family == sa_family_t(AF_INET)
     }
-    return found
 }

@@ -1,0 +1,21 @@
+# Clash Mi profile for Waypoint Go. It loops 10.7.0.1 back to the iPhone, which works without Wi-Fi.
+# Clash Mi then carries all traffic, so it needs working DNS or only a few apps stay online.
+mode: rule
+tun:
+  enable: true
+  auto-route: true
+  loopback-address:
+    - 10.7.0.1
+  dns-hijack:
+    - any:53
+dns:
+  enable: true
+  enhanced-mode: redir-host
+  nameserver:
+    - 1.1.1.1
+    - 8.8.8.8
+proxies:
+  - name: Local Direct
+    type: direct
+rules:
+  - MATCH,DIRECT

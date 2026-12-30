@@ -27,7 +27,7 @@ enum PairingPort {
         }
         guard loop.answered else {
             throw PhoneError(message: "The loopback VPN isn't carrying traffic to \(host) (\(loop.text)). "
-                + "In WireGuard, turn the WaypointGo tunnel off and on, and make sure no other VPN is on. "
+                + "In Clash Mi, check the Waypoint profile is selected, disconnect and connect again, and make sure no other VPN is on. "
                 + "Also allow Waypoint Go in Settings > Privacy & Security > Local Network.")
         }
 
@@ -45,8 +45,8 @@ enum PairingPort {
         for port in open where isPairingService(host, port) { return remember(port) }
 
         throw PhoneError(message: "The loopback VPN works, but this iPhone isn't accepting developer connections. "
-            + "Check that Developer Mode is on (Settings > Privacy & Security) and Wi-Fi is connected, "
-            + "then restart the iPhone and try again. "
+            + "Without Wi-Fi, connect in Airplane Mode: see Setup > Use it on cellular. "
+            + "Otherwise check that Developer Mode is on (Settings > Privacy & Security), then restart the iPhone. "
             + "(Port 49152: \(probe(host, 49152, timeout: 1).text). Announced: \(list(announced)). Other open ports: \(list(open)).)")
     }
 

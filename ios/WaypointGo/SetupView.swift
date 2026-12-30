@@ -6,6 +6,7 @@ struct SetupView: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
     @State private var importing = false
+    @State private var copied = false
     @State private var testing = false
     @State private var result = ""
     @State private var results: [(ok: Bool, text: String)] = []
@@ -24,6 +25,7 @@ struct SetupView: View {
                 VStack(alignment: .leading, spacing: Space.l) {
                     summary
                     group("Connect") { connectSteps }
+                    group("Use it on cellular") { cellularSteps }
                     group("Check") { testCard }
                     group("Renew without a Mac") { renewCard }
                     group("About") { aboutCard }
@@ -137,22 +139,44 @@ struct SetupView: View {
             }
         }
         Divider()
-        stepRow(sim.vpnOn, "Loopback VPN",
-                sim.vpnOn ? "On. This app can reach the iPhone's developer services." :
-                    "Install the free WireGuard app, add the WaypointGo tunnel to it, and turn the tunnel on. It only loops a connection back to this iPhone.") {
-            if !sim.vpnOn {
-                Button("Get WireGuard from the App Store") { openURL(Loopback.wireGuardStore) }
-                    .buttonStyle(SoftButton())
-                ShareLink(item: Loopback.configFile) { Text("Add the WaypointGo tunnel to WireGuard") }
-                    .buttonStyle(SoftButton())
-                Button("I use LocalDevVPN") { openURL(Loopback.localDevVPNEnable) }
-                    .buttonStyle(SoftButton())
+        stepRow(sim.vpnOn, "Loopback VPN (Clash Mi)",
+                sim.vpnOn ? "A VPN is connected. Tap Test connection to check it."
+                          : "Set up the free Clash Mi app once. Do this while you're online.") {
+            Button("1. Get Clash Mi from the App Store") { openURL(Loopback.clashMiStore) }
+                .buttonStyle(SoftButton())
+            Button(copied ? "Profile link copied" : "2. Copy the profile link") {
+                UIPasteboard.general.string = Loopback.clashMiProfile
+                copied = true
             }
+            .buttonStyle(SoftButton())
+            note("3. In Clash Mi, tap + and add a profile from a link. Paste into the link box.")
+            note("4. Set Core Overwrite to Built-in - No Overwrite, then tap ✓.")
+            note("5. Select the new profile and connect. Allow the VPN if the iPhone asks.")
+            note("Switching from WireGuard? Turn its tunnel off first: only one VPN can be on.")
         }
         Divider()
         stepRow(Files.hasDeveloperImage, "Developer image",
                 Files.hasDeveloperImage ? "Saved. The app mounts it again after a restart (needs internet)."
                                         : "The app downloads it the first time it needs it (about 20 MB).")
+    }
+
+    /// iOS only accepts a new developer connection on Wi-Fi or offline; it then stays up on cellular.
+    @ViewBuilder private var cellularSteps: some View {
+        note("On Wi-Fi, just connect Clash Mi and set your location. On cellular only, do this each time you connect:")
+        ForEach(Array([
+            "Turn on Airplane Mode. Make sure Wi-Fi is off too.",
+            "Open Clash Mi and connect. If it won't, connect it before step 1.",
+            "Open Waypoint Go and set your location.",
+            "Wait until the location shows, then turn Airplane Mode off.",
+            "Leave Clash Mi connected and Waypoint Go open in the background.",
+        ].enumerated()), id: \.offset) { index, text in
+            HStack(alignment: .firstTextBaseline, spacing: Space.m) {
+                Text("\(index + 1)").font(.footnote.weight(.semibold)).foregroundStyle(Color.control).frame(width: 26)
+                Text(text).font(.subheadline).fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+            }
+        }
+        note("If the connection drops, repeat these steps. After restarting the iPhone, join Wi-Fi once: the developer image needs internet.")
     }
 
     /// Pairing with no Mac: the iPhone pairs with the app from Developer Mode settings (iOS 27).
@@ -258,7 +282,7 @@ struct SetupView: View {
             Button("Sign out of Apple ID") { updater.logout() }
                 .buttonStyle(SoftButton())
         }
-        note("Signs the latest Waypoint Go from GitHub with your Apple ID and installs it over this one. Needs internet and the WaypointGo tunnel on. Your password goes only to Apple and is not saved.")
+        note("Signs the latest Waypoint Go from GitHub with your Apple ID and installs it over this one. Needs internet and a working connection (on cellular, connect as above first). Your password goes only to Apple and is not saved.")
     }
 
     // MARK: About

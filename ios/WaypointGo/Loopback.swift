@@ -1,37 +1,17 @@
 // The loopback VPN that lets this app reach the iPhone's own developer services.
 //
-// The free WireGuard app (App Store) runs a tunnel that sends traffic for 10.7.0.1 to
-// 127.0.0.1:51820. em_proxy, running inside this app, answers there and sends each packet
-// straight back, so 10.7.0.1 reaches this iPhone. Nothing leaves the phone. SideStore uses
-// the same setup. The keys below are em_proxy's public test keys and protect nothing.
-// LocalDevVPN, if it is still installed, does the same job without em_proxy.
+// Clash Mi (App Store), with ios/clashmi-waypoint.yaml, sends 10.7.0.1 back to this iPhone by
+// itself. Nothing but DNS lookups (1.1.1.1, 8.8.8.8) goes anywhere it would not without it.
+//
+// Older setups still work: a WireGuard tunnel sends traffic for 10.7.0.1 to 127.0.0.1:51820, where
+// em_proxy (inside this app) sends each packet straight back. So does LocalDevVPN.
 
 import EMProxy
 import Foundation
 
 enum Loopback {
-    static let wireGuardStore = URL(string: "https://apps.apple.com/app/id1441195209")!
-    static let localDevVPNEnable = URL(string: "localdevvpn://enable")!
-
-    static let config = """
-    [Interface]
-    PrivateKey = AIIeeUDvk3NeAFJ9BWCQvPJize/9WZibMnGJ/0rt5k4=
-    Address = 10.7.0.10/24
-
-    [Peer]
-    PublicKey = kHDoekeYhBvfW9a9UQ+UCmpbG423eejTjcjW+DT+JF0=
-    AllowedIPs = 10.7.0.1/32
-    Endpoint = 127.0.0.1:51820
-    PersistentKeepalive = 25
-
-    """
-
-    /// The tunnel file to share with WireGuard. Its name becomes the tunnel's name there.
-    static var configFile: URL {
-        let url = FileManager.default.temporaryDirectory.appendingPathComponent("WaypointGo.conf")
-        try? config.write(to: url, atomically: true, encoding: .utf8)
-        return url
-    }
+    static let clashMiStore = URL(string: "https://apps.apple.com/us/app/clash-mi/id6744321968")!
+    static let clashMiProfile = "https://raw.githubusercontent.com/petelarper/Waypoint/main/ios/clashmi-waypoint.yaml"
 
     private static var started = false
 

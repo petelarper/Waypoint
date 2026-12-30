@@ -49,7 +49,15 @@ Waypoint Go changes the iPhone's location from the iPhone itself, with no Mac ne
 
 1. In Waypoint, open **Settings → Waypoint Go for iPhone** and sign in with your Apple ID. The password goes only to Apple.
 2. Plug the iPhone in by USB and press **Install on iPhone**. Waypoint signs the app with your Apple ID, installs it and copies over the pairing files it needs (it may ask you to tap Trust on the iPhone).
-3. On the iPhone, install the free [WireGuard](https://apps.apple.com/app/id1441195209) app. In Waypoint Go, open Setup and tap **Add the WaypointGo tunnel to WireGuard**, then turn the tunnel on. It loops a connection back to the phone (em_proxy answers it inside Waypoint Go), so the app can reach the phone's developer services. Nothing leaves the phone. LocalDevVPN, which Apple removed from the App Store in December 2026, still works if it's installed.
+3. On the iPhone, install the free [Clash Mi](https://apps.apple.com/us/app/clash-mi/id6744321968) app. In Clash Mi tap **+**, add a profile from the link below, set **Core Overwrite** to **Built-in - No Overwrite**, select the profile and connect. Waypoint Go's Setup screen has a button that copies the link.
+
+   ```
+   https://raw.githubusercontent.com/petelarper/Waypoint/main/ios/clashmi-waypoint.yaml
+   ```
+
+   The profile loops a connection back to the phone, so the app can reach the phone's developer services. While it is connected, DNS lookups go to 1.1.1.1 and 8.8.8.8. Older WireGuard and LocalDevVPN setups still work on Wi-Fi.
+
+   **On cellular only:** turn on Airplane Mode (Wi-Fi off), connect Clash Mi, set your location in Waypoint Go, then turn Airplane Mode off.
 4. Open Waypoint Go, tap the map and press **Teleport**, or walk or drive to a place along real roads.
 
 Waypoint Go talks to the phone through the same encrypted developer tunnel Xcode uses (Apple's remote pairing), made with [idevice](https://github.com/jkcoxson/idevice). If the app says *Broken pipe* or asks for the newer pairing file, plug the phone in and press **Copy pairing file again**. On iOS 27 you can pair without the Mac: in Waypoint Go's Setup tap **Pair on this iPhone**, then in Settings → Privacy & Security → Developer Mode tap **Pair with Waypoint Go**. Waypoint Go also tells you when a newer build is on GitHub.
