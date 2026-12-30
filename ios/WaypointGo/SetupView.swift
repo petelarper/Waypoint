@@ -164,8 +164,8 @@ struct SetupView: View {
     @ViewBuilder private var cellularSteps: some View {
         note("On Wi-Fi, just connect Clash Mi and set your location. On cellular only, do this each time you connect:")
         ForEach(Array([
+            "Open Clash Mi and connect. Do this first: it can't connect offline.",
             "Turn on Airplane Mode. Make sure Wi-Fi is off too.",
-            "Open Clash Mi and connect. If it won't, connect it before step 1.",
             "Open Waypoint Go and set your location.",
             "Wait until the location shows, then turn Airplane Mode off.",
             "Leave Clash Mi connected and Waypoint Go open in the background.",

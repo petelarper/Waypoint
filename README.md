@@ -57,7 +57,7 @@ Waypoint Go changes the iPhone's location from the iPhone itself, with no Mac ne
 
    The profile loops a connection back to the phone, so the app can reach the phone's developer services. While it is connected, DNS lookups go to 1.1.1.1 and 8.8.8.8. Older WireGuard and LocalDevVPN setups still work on Wi-Fi.
 
-   **On cellular only:** turn on Airplane Mode (Wi-Fi off), connect Clash Mi, set your location in Waypoint Go, then turn Airplane Mode off.
+   **On cellular only:** connect Clash Mi first, then turn on Airplane Mode (Wi-Fi off), set your location in Waypoint Go, then turn Airplane Mode off.
 4. Open Waypoint Go, tap the map and press **Teleport**, or walk or drive to a place along real roads.
 
 Waypoint Go talks to the phone through the same encrypted developer tunnel Xcode uses (Apple's remote pairing), made with [idevice](https://github.com/jkcoxson/idevice). If the app says *Broken pipe* or asks for the newer pairing file, plug the phone in and press **Copy pairing file again**. On iOS 27 you can pair without the Mac: in Waypoint Go's Setup tap **Pair on this iPhone**, then in Settings → Privacy & Security → Developer Mode tap **Pair with Waypoint Go**. Waypoint Go also tells you when a newer build is on GitHub.
